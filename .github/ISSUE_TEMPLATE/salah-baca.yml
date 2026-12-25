@@ -1,0 +1,39 @@
+name: Salah baca atau masalah lain
+description: Laporkan field yang salah, kosong, atau aplikasi yang bermasalah
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Jangan melampirkan dokumen asli, tangkapan layarnya, atau isinya.** Issue ini terlihat publik.
+  - type: input
+    id: versi
+    attributes:
+      label: Versi Berkas dan sistem operasi
+      description: Versinya tertulis di judul jendela
+      placeholder: 0.1.0, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: dokumen
+    attributes:
+      label: Jenis dokumen dan perkiraan tahun terbit
+      placeholder: KK, 2021, PDF dari Dukcapil
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Apa yang salah
+      description: Sebutkan nama field-nya, bukan isinya.
+    validations:
+      required: true
+  - type: textarea
+    id: sensor
+    attributes:
+      label: Hasil uji-ocr dengan --data --sensor (opsional)
+      render: text
+  - type: checkboxes
+    id: aman
+    attributes:
+      label: Pemeriksaan
+      options:
+        - label: Laporan ini tidak memuat data pribadi siapa pun
+          required: true
