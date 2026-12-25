@@ -34,7 +34,7 @@ Unduh paket untuk sistem Anda dari
 | Sistem | File | Cara menjalankan |
 |---|---|---|
 | Windows 10/11 | `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM | Ekstrak semuanya, lalu buka `Parseindo.exe` |
-| macOS (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Parseindo.app` ke Applications |
+| macOS 14 ke atas (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Parseindo.app` ke Applications |
 | Ubuntu 22.04, Debian 12, atau yang lebih baru | `linux-x64.deb` atau `linux-arm64.deb` | `sudo apt install ./<nama file>` |
 | Linux lain | `linux-x64.tar.gz` atau `linux-arm64.tar.gz` | Ekstrak, lalu jalankan `./parseindo` |
 
