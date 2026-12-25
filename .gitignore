@@ -1,0 +1,6 @@
+/target
+/dist
+# Model diunduh lewat scripts/unduh-model.ps1
+/models
+# Foto dokumen asli berisi data pribadi: jangan pernah masuk git
+/sampel
