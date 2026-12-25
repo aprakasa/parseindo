@@ -1,0 +1,76 @@
+# Membuat paket untuk semua sistem. Tag vX.Y.Z juga menghasilkan draf rilis, yang tetap
+# diterbitkan manual. Bila dijalankan dari tab Actions, hanya paketnya yang dibuat.
+name: Rilis
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  paket:
+    name: ${{ matrix.nama }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nama: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { nama: windows-arm64, os: windows-latest, target: aarch64-pc-windows-msvc }
+          - { nama: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          # Ubuntu tertua yang didukung, supaya programnya juga jalan di sistem yang lebih baru.
+          - { nama: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { nama: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cocokkan tag dengan versi di Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          $versi = ((cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -EQ 'berkas').version
+          if ("v$versi" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, tetapi versinya $versi" }
+      - name: Pasang pustaka Linux
+        if: runner.os == 'Linux'
+        run: bash scripts/pasang-pustaka-linux.sh
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - run: ./scripts/buat-paket.ps1 -Target ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Berkas-${{ matrix.nama }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.sha256
+          if-no-files-found: error
+
+  rilis:
+    name: Draf rilis
+    if: github.ref_type == 'tag'
+    needs: paket
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          $file = Get-ChildItem dist -File | ForEach-Object FullName
+          gh release create $env:GITHUB_REF_NAME @file --verify-tag --draft --generate-notes --title "Berkas $env:GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
