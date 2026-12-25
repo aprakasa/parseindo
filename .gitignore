@@ -1,6 +1,51 @@
-/target
-/dist
-# Model diunduh lewat scripts/unduh-model.ps1
-/models
-# Foto dokumen asli berisi data pribadi: jangan pernah masuk git
-/sampel
+# Hasil build dan paket
+/target/
+/dist/
+*.pdb
+*.log
+
+# Model OCR dan ONNX Runtime, diunduh lewat scripts/unduh-model.ps1
+/models/
+
+# Foto dokumen asli berisi data pribadi: jangan pernah masuk git.
+# Gambar dan PDF ditolak di mana pun, kecuali di folder yang disebut di bawah.
+/sampel/
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[bB][mM][pP]
+*.[hH][eE][iI][cC]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[pP][dD][fF]
+!/docs/*.png
+!/packaging/*.png
+!/crates/ocr/tests/data/*.pdf
+
+# Python, untuk scripts/buat-sampel.py dan scripts/buat-ikon.py
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Rahasia dan kunci penandatanganan
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editor
+.idea/
+.vscode/
+.vs/
+.zed/
+*.swp
+*~
+
+# Sistem operasi
+.DS_Store
+Thumbs.db
+desktop.ini
