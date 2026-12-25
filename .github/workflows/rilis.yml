@@ -1,5 +1,5 @@
-# Membuat paket untuk semua sistem. Tag vX.Y.Z juga menghasilkan draf rilis, yang tetap
-# diterbitkan manual. Bila dijalankan dari tab Actions, hanya paketnya yang dibuat.
+# Membuat paket untuk semua sistem saat ada tag vX.Y.Z. Bila semua tes lolos, hasilnya menjadi
+# draf rilis yang tetap diterbitkan manual. Bila dijalankan dari tab Actions, hanya paketnya yang dibuat.
 name: Rilis
 
 on:
@@ -18,6 +18,11 @@ defaults:
     shell: pwsh
 
 jobs:
+  uji:
+    name: Uji
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
+
   paket:
     name: ${{ matrix.nama }}
     runs-on: ${{ matrix.os }}
@@ -59,7 +64,7 @@ jobs:
   rilis:
     name: Draf rilis
     if: github.ref_type == 'tag'
-    needs: paket
+    needs: [uji, paket]
     runs-on: ubuntu-latest
     permissions:
       contents: write

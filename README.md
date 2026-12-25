@@ -4,6 +4,8 @@ Aplikasi Windows, macOS, dan Linux untuk membaca dokumen Indonesia. Tarik foto a
 ke jendelanya, lalu salin datanya per field atau langsung ke Excel. Semua diproses di
 komputer Anda.
 
+**Situs dan unduhan: [aprakasa.github.io/parseindo](https://aprakasa.github.io/parseindo/)**
+
 *Offline OCR for Indonesian identity and vehicle documents. Drop a photo or PDF, get
 structured fields ready to copy. Nothing leaves your computer.*
 
@@ -28,8 +30,8 @@ Format masukan: JPG, PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
 
 ## Memasang
 
-Unduh paket untuk sistem Anda dari
-[halaman rilis](https://github.com/aprakasa/parseindo/releases):
+Unduh paket untuk sistem Anda dari [situsnya](https://aprakasa.github.io/parseindo/#unduh)
+atau dari [halaman rilis](https://github.com/aprakasa/parseindo/releases):
 
 | Sistem | File | Cara menjalankan |
 |---|---|---|

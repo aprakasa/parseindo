@@ -1,10 +1,10 @@
+# Tidak berjalan di setiap push ke main. Saat ada tag, rilis.yml yang memanggilnya.
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: [situs/**, scripts/buat-situs.ps1, .github/workflows/situs.yml]
   pull_request:
+  workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -73,7 +73,7 @@ jobs:
         run: bash scripts/pasang-pustaka-linux.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'pull_request' }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: models
