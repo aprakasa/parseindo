@@ -22,7 +22,7 @@ gpui-fast-platform = { version = "0.1.24", default-features = false, features = 
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 
 [build-dependencies]
 winresource = "0.1.34"
