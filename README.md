@@ -38,12 +38,14 @@ Unduh paket untuk sistem Anda dari
 | Ubuntu 22.04, Debian 12, atau yang lebih baru | `linux-x64.deb` atau `linux-arm64.deb` | `sudo apt install ./<nama file>` |
 | Linux lain | `linux-x64.tar.gz` atau `linux-arm64.tar.gz` | Ekstrak, lalu jalankan `./berkas` |
 
-Folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
+Paket `.tar.gz` membutuhkan `libxkbcommon-x11` dan `libvulkan`, yang biasanya sudah ada di
+Linux dengan desktop. Folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
 disarankan). Mac dengan prosesor Intel tidak didukung, karena ONNX Runtime tidak lagi
 menyediakannya.
 
-Sejauh ini aplikasinya baru dicoba langsung di Windows x64. Di macOS dan Linux x64, yang
-diuji otomatis adalah pembacaan dokumennya.
+Sejauh ini aplikasinya baru dicoba langsung di Windows x64 dan Ubuntu x64 (lewat WSL). Di
+macOS, yang sudah diuji baru pembacaan dokumennya. Versi ARM64 untuk Windows dan Linux
+belum pernah dijalankan.
 
 Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS
 Gatekeeper bisa menampilkan peringatan. Cocokkan dulu checksum-nya dengan file `.sha256`
