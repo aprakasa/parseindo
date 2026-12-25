@@ -19,7 +19,7 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable, h_flex, v_flex,
+    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable, TitleBar, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -962,10 +962,17 @@ impl Render for Aplikasi {
             .on_drop(cx.listener(|app, paths: &ExternalPaths, window, cx| {
                 app.tambah(paths.paths().to_vec(), window, cx)
             }))
+            // Sebagian desktop Linux, misalnya GNOME, tidak menggambar bilah judul sendiri.
+            .when(
+                matches!(window.window_decorations(), Decorations::Client { .. }),
+                |s| s.child(TitleBar::new().child(JUDUL)),
+            )
             .child(self.kepala(cx))
             .child(isi)
     }
 }
+
+const JUDUL: &str = concat!("Berkas ", env!("CARGO_PKG_VERSION"));
 
 fn main() {
     let awal: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -980,7 +987,7 @@ fn main() {
         let opsi = WindowOptions {
             window_bounds: Some(WindowBounds::centered(None, size(px(1100.), px(760.)), cx)),
             titlebar: Some(TitlebarOptions {
-                title: Some(concat!("Berkas ", env!("CARGO_PKG_VERSION")).into()),
+                title: Some(JUDUL.into()),
                 ..Default::default()
             }),
             // Mencocokkan jendela dengan berkas.desktop di Linux.
