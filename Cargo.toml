@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/ocr"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+authors = ["Kontributor Berkas"]
+repository = "https://github.com/aprakasa/parseindo"
+# Versi terendah yang sudah dicoba.
+rust-version = "1.100"
+
+# Inferensi dan pengolahan gambar terlalu lambat tanpa optimasi.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+strip = true
