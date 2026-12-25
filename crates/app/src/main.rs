@@ -25,7 +25,7 @@ use parseindo_ocr::dokumen::{Field, Jenis};
 use parseindo_ocr::sumber::{self, Sumber};
 
 use mesin::Hasil;
-use salin::{sel_excel, tabel_anggota, tabel_excel};
+use salin::{sel_excel, tabel_excel, tabel_kk};
 use tema::{Tema, warna_peringatan};
 
 #[derive(Clone)]
@@ -382,7 +382,7 @@ impl Aplikasi {
             sel.join("\t")
         } else {
             let anggota: Vec<_> = anggota.iter().map(|a| nilai(a)).collect();
-            tabel_anggota(&nilai(isian), &anggota)
+            tabel_kk(&nilai(isian), &anggota)
         }
     }
     fn kepala(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -765,7 +765,7 @@ impl Aplikasi {
                                         .tooltip(if anggota.is_empty() {
                                             "Satu baris, tiap field satu kolom"
                                         } else {
-                                            "Satu baris per anggota keluarga, dengan judul kolom"
+                                            "Data kartu di atas, lalu tabel anggota keluarga"
                                         })
                                         .value_fn(move |_, cx| {
                                             Self::salin_excel(&semua_excel.0, &semua_excel.1, cx)
