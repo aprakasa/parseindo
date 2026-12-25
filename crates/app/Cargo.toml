@@ -1,0 +1,28 @@
+[package]
+name = "berkas"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Aplikasi desktop untuk membaca dokumen Indonesia"
+
+[dependencies]
+berkas-ocr = { path = "../ocr" }
+# Backend gpui-fast, bukan gpui-pre bawaan: gpui-pre mengunci unicode-properties
+# 0.1.3 lewat backend web, sedangkan oar-ocr butuh 0.1.4 ke atas.
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
+anyhow = "1"
+
+# Fitur x11 milik gpui-kit ikut menarik gpui-pre, jadi dinyalakan langsung di sini.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui-fast-platform = { version = "0.1.24", default-features = false, features = ["x11"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+[build-dependencies]
+winresource = "0.1.34"
