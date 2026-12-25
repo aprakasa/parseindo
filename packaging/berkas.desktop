@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Berkas
+Comment=Baca KTP, KK, SIM, STNK, dan dokumen lain tanpa internet
+Exec=berkas %F
+Icon=berkas
+Terminal=false
+Categories=Office;Scanning;OCR;
+MimeType=image/jpeg;image/png;image/webp;image/bmp;application/pdf;
+StartupWMClass=berkas
