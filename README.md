@@ -1,4 +1,4 @@
-# Berkas
+# Parseindo
 
 Aplikasi Windows, macOS, dan Linux untuk membaca dokumen Indonesia. Tarik foto atau PDF
 ke jendelanya, lalu salin datanya per field atau langsung ke Excel. Semua diproses di
@@ -33,10 +33,10 @@ Unduh paket untuk sistem Anda dari
 
 | Sistem | File | Cara menjalankan |
 |---|---|---|
-| Windows 10/11 | `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM | Ekstrak semuanya, lalu buka `Berkas.exe` |
-| macOS (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Berkas.app` ke Applications |
+| Windows 10/11 | `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM | Ekstrak semuanya, lalu buka `Parseindo.exe` |
+| macOS (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Parseindo.app` ke Applications |
 | Ubuntu 22.04, Debian 12, atau yang lebih baru | `linux-x64.deb` atau `linux-arm64.deb` | `sudo apt install ./<nama file>` |
-| Linux lain | `linux-x64.tar.gz` atau `linux-arm64.tar.gz` | Ekstrak, lalu jalankan `./berkas` |
+| Linux lain | `linux-x64.tar.gz` atau `linux-arm64.tar.gz` | Ekstrak, lalu jalankan `./parseindo` |
 
 Paket `.tar.gz` membutuhkan `libxkbcommon-x11` dan `libvulkan`, yang biasanya sudah ada di
 Linux dengan desktop. Folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
@@ -55,7 +55,7 @@ di halaman rilis. Di macOS, izinkan lewat System Settings > Privacy & Security.
 
 - Tidak ada akses internet, telemetri, atau akun.
 - Isi dokumen hanya ada di memori selama aplikasi terbuka dan tidak ditulis ke disk.
-- Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Berkas/tema.txt` dalam
+- Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Parseindo/tema.txt` dalam
   `%LOCALAPPDATA%` (Windows), `~/Library/Application Support` (macOS), atau `~/.config`
   (Linux).
 - Teks yang Anda salin masuk ke clipboard sistem. Bila riwayat clipboard (di Windows:
@@ -90,14 +90,14 @@ ditambah:
 
 ```powershell
 ./scripts/unduh-model.ps1             # model OCR dan ONNX Runtime, sekitar 55 MB
-cargo run --release -p berkas
+cargo run --release -p parseindo
 ./scripts/buat-paket.ps1              # paket di dist/, untuk sistem yang sedang dipakai
 ```
 
 Ada juga alat baris perintah untuk menguji OCR:
 
 ```powershell
-cargo run --release -p berkas-ocr --bin uji-ocr -- foto.jpg --data
+cargo run --release -p parseindo-ocr --bin uji-ocr -- foto.jpg --data
 ```
 
 ## Lisensi
