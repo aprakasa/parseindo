@@ -8,7 +8,7 @@ body:
   - type: input
     id: versi
     attributes:
-      label: Versi Berkas dan sistem operasi
+      label: Versi Parseindo dan sistem operasi
       description: Versinya tertulis di judul jendela
       placeholder: 0.1.0, Windows 11
     validations:

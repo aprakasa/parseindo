@@ -6,7 +6,7 @@ members = ["crates/ocr", "crates/app"]
 edition = "2024"
 version = "0.1.0"
 license = "MIT"
-authors = ["Kontributor Berkas"]
+authors = ["Kontributor Parseindo"]
 repository = "https://github.com/aprakasa/parseindo"
 # Versi terendah yang sudah dicoba.
 rust-version = "1.100"

@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use berkas_ocr::dokumen;
-use berkas_ocr::mutu::{self, Mutu};
-use berkas_ocr::sumber::{self, Sumber};
-use berkas_ocr::ukur::{self, Skor};
-use berkas_ocr::{Mesin, Model, Opsi};
+use parseindo_ocr::dokumen;
+use parseindo_ocr::mutu::{self, Mutu};
+use parseindo_ocr::sumber::{self, Sumber};
+use parseindo_ocr::ukur::{self, Skor};
+use parseindo_ocr::{Mesin, Model, Opsi};
 
 struct Argumen {
     gambar: Vec<PathBuf>,

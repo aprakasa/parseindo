@@ -1,5 +1,5 @@
 [package]
-name = "berkas-ocr"
+name = "parseindo-ocr"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

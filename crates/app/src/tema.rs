@@ -127,7 +127,7 @@ fn lokasi() -> Option<PathBuf> {
     } else {
         env("XDG_CONFIG_HOME").or_else(|| Some(env("HOME")?.join(".config")))?
     };
-    Some(folder.join("Berkas").join("tema.txt"))
+    Some(folder.join("Parseindo").join("tema.txt"))
 }
 
 /// gpui hanya mewarnai bilah judul mengikuti sistem, bukan mengikuti tema aplikasi.
@@ -160,8 +160,8 @@ mod tests {
 
     #[test]
     fn pilihan_diingat_dan_bawaan_tidak_meninggalkan_file() {
-        let folder = std::env::temp_dir().join(format!("berkas-tema-{}", std::process::id()));
-        let path = folder.join("Berkas").join("tema.txt");
+        let folder = std::env::temp_dir().join(format!("parseindo-tema-{}", std::process::id()));
+        let path = folder.join("Parseindo").join("tema.txt");
         assert_eq!(Tema::muat_dari(&path), Tema::Sistem);
         for tema in [Tema::Gelap, Tema::Terang] {
             tema.simpan_ke(&path).unwrap();

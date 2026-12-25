@@ -8,7 +8,7 @@ request, maupun commit, termasuk milik sendiri. Yang sudah terunggah sulit ditar
 Untuk melaporkan salah baca, jalankan:
 
 ```powershell
-cargo run --release -p berkas-ocr --bin uji-ocr -- foto.jpg --data --sensor
+cargo run --release -p parseindo-ocr --bin uji-ocr -- foto.jpg --data --sensor
 ```
 
 Semua huruf diganti `X` dan angka diganti `9`, sehingga susunannya terlihat tanpa isinya.

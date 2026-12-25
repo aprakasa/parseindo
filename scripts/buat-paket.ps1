@@ -28,8 +28,8 @@ if (-not $sistem) { throw "Target tidak didukung: $Target" }
 $windows = $sistem -like 'windows-*'
 
 $versi = ((cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages |
-    Where-Object name -EQ 'berkas').version
-$nama = "Berkas-$versi-$sistem"
+    Where-Object name -EQ 'parseindo').version
+$nama = "Parseindo-$versi-$sistem"
 $dist = Join-Path $akar 'dist'
 $kerja = Join-Path $akar 'target' 'paket'
 $folder = Join-Path $dist $nama
@@ -40,17 +40,17 @@ $runtime = Join-Path $kerja "runtime-$sistem"
 # Tanpa ini, path sumber di komputer pembuat (termasuk nama akunnya) tertanam di program.
 $rumah = $HOME
 $cargo = $env:CARGO_HOME ?? (Join-Path $rumah '.cargo')
-$ganti = @("$rumah=~", "$(rustc --print sysroot)=rust", "$cargo=cargo", "$akar=berkas")
+$ganti = @("$rumah=~", "$(rustc --print sysroot)=rust", "$cargo=cargo", "$akar=parseindo")
 $env:CARGO_ENCODED_RUSTFLAGS = @(
     $ganti | ForEach-Object { "--remap-path-prefix=$_" }
     if ($windows) { '-Clink-arg=/PDBALTPATH:%_PDB%' }
 ) -join [char]0x1f
 # Folder terpisah supaya build sehari-hari tidak ikut diulang dari awal.
 $env:CARGO_TARGET_DIR = $kerja
-try { cargo build --locked --release -p berkas --target $Target }
+try { cargo build --locked --release -p parseindo --target $Target }
 finally { $env:CARGO_ENCODED_RUSTFLAGS = $env:CARGO_TARGET_DIR = $null }
 
-$program = Join-Path $kerja $Target 'release' ($windows ? 'berkas.exe' : 'berkas')
+$program = Join-Path $kerja $Target 'release' ($windows ? 'parseindo.exe' : 'parseindo')
 $isi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($program))
 foreach ($jejak in $rumah, $rumah.Replace('\', '/'), $akar) {
     if ($isi.Contains($jejak, [StringComparison]::OrdinalIgnoreCase)) { throw "Program memuat path lokal: $jejak" }
@@ -75,7 +75,7 @@ function Copy-Dokumen($tujuan) {
 }
 
 function New-PaketWindows {
-    Copy-Item $program (Join-Path $folder 'Berkas.exe')
+    Copy-Item $program (Join-Path $folder 'Parseindo.exe')
     Copy-Model (Join-Path $folder 'models')
     Copy-Dokumen $folder
 
@@ -104,12 +104,12 @@ function New-PaketWindows {
 }
 
 function New-PaketMac {
-    $aplikasi = Join-Path $folder 'Berkas.app'
+    $aplikasi = Join-Path $folder 'Parseindo.app'
     $biner = Join-Path $aplikasi 'Contents' 'MacOS'
     $sumber = Join-Path $aplikasi 'Contents' 'Resources'
     New-Item -ItemType Directory -Force $biner, $sumber | Out-Null
-    Copy-Item $program (Join-Path $biner 'berkas')
-    Copy-Item packaging/berkas.icns $sumber
+    Copy-Item $program (Join-Path $biner 'parseindo')
+    Copy-Item packaging/parseindo.icns $sumber
     Copy-Model (Join-Path $sumber 'models')
     Copy-Dokumen $sumber
     # Versi macOS terendah mengikuti ONNX Runtime.
@@ -127,7 +127,7 @@ function New-PaketMac {
 }
 
 function New-PaketLinux {
-    Copy-Item $program (Join-Path $folder 'berkas')
+    Copy-Item $program (Join-Path $folder 'parseindo')
     Copy-Model (Join-Path $folder 'models')
     Copy-Dokumen $folder
     chmod -R 'u=rwX,go=rX' $folder
@@ -135,30 +135,30 @@ function New-PaketLinux {
 
     $deb = Join-Path $kerja "deb-$sistem"
     if (Test-Path $deb) { Remove-Item $deb -Recurse }
-    $dokumen = "$deb/usr/share/doc/berkas"
+    $dokumen = "$deb/usr/share/doc/parseindo"
     $ikon = "$deb/usr/share/icons/hicolor/512x512/apps"
     New-Item -ItemType Directory -Force "$deb/DEBIAN", "$deb/usr/lib", "$deb/usr/bin",
         "$deb/usr/share/applications", $ikon, $dokumen, "$deb/periksa/debian" | Out-Null
-    Copy-Item $folder "$deb/usr/lib/berkas" -Recurse
-    Move-Item "$deb/usr/lib/berkas/LICENSE.txt" "$dokumen/copyright"
-    Move-Item "$deb/usr/lib/berkas/README.md", "$deb/usr/lib/berkas/LISENSI-PIHAK-KETIGA.txt" $dokumen
-    ln -s ../lib/berkas/berkas "$deb/usr/bin/berkas"
-    Copy-Item packaging/berkas.desktop "$deb/usr/share/applications"
-    Copy-Item packaging/berkas.png $ikon
+    Copy-Item $folder "$deb/usr/lib/parseindo" -Recurse
+    Move-Item "$deb/usr/lib/parseindo/LICENSE.txt" "$dokumen/copyright"
+    Move-Item "$deb/usr/lib/parseindo/README.md", "$deb/usr/lib/parseindo/LISENSI-PIHAK-KETIGA.txt" $dokumen
+    ln -s ../lib/parseindo/parseindo "$deb/usr/bin/parseindo"
+    Copy-Item packaging/parseindo.desktop "$deb/usr/share/applications"
+    Copy-Item packaging/parseindo.png $ikon
 
     # dpkg-shlibdeps mencari pustaka sistem yang dipakai program.
     New-Item "$deb/periksa/debian/control" | Out-Null
     Push-Location "$deb/periksa"
     try {
-        $butuh = (dpkg-shlibdeps -O "$deb/usr/lib/berkas/berkas" "$deb/usr/lib/berkas/models/libonnxruntime.so" |
+        $butuh = (dpkg-shlibdeps -O "$deb/usr/lib/parseindo/parseindo" "$deb/usr/lib/parseindo/models/libonnxruntime.so" |
             Select-String '^shlibs:Depends=(.+)$').Matches[0].Groups[1].Value
     } finally { Pop-Location }
     Remove-Item "$deb/periksa" -Recurse
     @"
-Package: berkas
+Package: parseindo
 Version: $versi
 Architecture: $(dpkg --print-architecture)
-Maintainer: Kontributor Berkas <https://github.com/aprakasa/parseindo>
+Maintainer: Kontributor Parseindo <https://github.com/aprakasa/parseindo>
 Homepage: https://github.com/aprakasa/parseindo
 Section: graphics
 Priority: optional

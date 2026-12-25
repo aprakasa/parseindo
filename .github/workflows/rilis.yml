@@ -39,7 +39,7 @@ jobs:
       - name: Cocokkan tag dengan versi di Cargo.toml
         if: github.ref_type == 'tag'
         run: |
-          $versi = ((cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -EQ 'berkas').version
+          $versi = ((cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -EQ 'parseindo').version
           if ("v$versi" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, tetapi versinya $versi" }
       - name: Pasang pustaka Linux
         if: runner.os == 'Linux'
@@ -48,7 +48,7 @@ jobs:
       - run: ./scripts/buat-paket.ps1 -Target ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Berkas-${{ matrix.nama }}
+          name: Parseindo-${{ matrix.nama }}
           path: |
             dist/*.zip
             dist/*.tar.gz
@@ -70,7 +70,7 @@ jobs:
           merge-multiple: true
       - run: |
           $file = Get-ChildItem dist -File | ForEach-Object FullName
-          gh release create $env:GITHUB_REF_NAME @file --verify-tag --draft --generate-notes --title "Berkas $env:GITHUB_REF_NAME"
+          gh release create $env:GITHUB_REF_NAME @file --verify-tag --draft --generate-notes --title "Parseindo $env:GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

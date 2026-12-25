@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Berkas
+Name=Parseindo
 Comment=Baca KTP, KK, SIM, STNK, dan dokumen lain tanpa internet
-Exec=berkas %F
-Icon=berkas
+Exec=parseindo %F
+Icon=parseindo
 Terminal=false
 Categories=Office;Scanning;OCR;
 MimeType=image/jpeg;image/png;image/webp;image/bmp;application/pdf;
-StartupWMClass=berkas
+StartupWMClass=parseindo

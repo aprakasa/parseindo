@@ -13,7 +13,7 @@ $boleh = 'MIT', 'MIT-0', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', '
 
 Push-Location $akar
 try {
-    $terpakai = cargo tree --locked -p berkas -e normal --target $target --prefix none --format '{p}' |
+    $terpakai = cargo tree --locked -p parseindo -e normal --target $target --prefix none --format '{p}' |
         ForEach-Object { ($_ -split ' ')[0..1] -join ' ' } | Sort-Object -Unique
     if ($LASTEXITCODE) { throw 'cargo tree gagal' }
     $semua = (cargo metadata --locked --format-version 1 --filter-platform $target | ConvertFrom-Json).packages
@@ -50,7 +50,7 @@ $hasil = [Text.StringBuilder]::new()
 [void]$hasil.AppendLine(@"
 LISENSI PIHAK KETIGA
 
-Berkas memuat perangkat lunak dan model berikut.
+Parseindo memuat perangkat lunak dan model berikut.
 
 Model OCR (Apache-2.0)
   PP-OCRv6 dan PP-LCNet, hak cipta PaddlePaddle Authors

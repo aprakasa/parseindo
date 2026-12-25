@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow};
-use berkas_ocr::dokumen::{self, Dokumen};
-use berkas_ocr::mutu;
-use berkas_ocr::sumber::{Sumber, jpeg};
-use berkas_ocr::{Mesin, Model, Opsi, RUNTIME, tanpa_panik};
+use parseindo_ocr::dokumen::{self, Dokumen};
+use parseindo_ocr::mutu;
+use parseindo_ocr::sumber::{Sumber, jpeg};
+use parseindo_ocr::{Mesin, Model, Opsi, RUNTIME, tanpa_panik};
 
 pub struct Hasil {
     pub dokumen: Dokumen,

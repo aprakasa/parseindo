@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Berkas</string>
+    <string>Parseindo</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.aprakasa.berkas</string>
+    <string>io.github.aprakasa.parseindo</string>
     <key>CFBundleExecutable</key>
-    <string>berkas</string>
+    <string>parseindo</string>
     <key>CFBundleIconFile</key>
-    <string>berkas</string>
+    <string>parseindo</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

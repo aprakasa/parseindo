@@ -6,13 +6,13 @@ fn main() {
     // Ikon bernomor 1 juga dipakai gpui sebagai ikon jendela.
     winresource::WindowsResource::new()
         .set_icon_with_id("ikon.ico", "1")
-        .set("ProductName", "Berkas")
-        .set("FileDescription", "Berkas: OCR dokumen Indonesia")
+        .set("ProductName", "Parseindo")
+        .set("FileDescription", "Parseindo: OCR dokumen Indonesia")
         .set(
             "LegalCopyright",
-            "Hak cipta (c) 2026 Kontributor Berkas. Lisensi MIT.",
+            "Hak cipta (c) 2026 Kontributor Parseindo. Lisensi MIT.",
         )
-        .set("OriginalFilename", "Berkas.exe")
+        .set("OriginalFilename", "Parseindo.exe")
         .compile()
         .expect("gagal menyematkan ikon dan informasi versi");
 }

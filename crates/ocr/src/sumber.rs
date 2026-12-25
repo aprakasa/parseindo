@@ -154,7 +154,7 @@ mod tests {
     }
 
     fn simpan(nama: &str, isi: &[u8]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("berkas-{}-{nama}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("parseindo-{}-{nama}", std::process::id()));
         std::fs::write(&path, isi).unwrap();
         path
     }

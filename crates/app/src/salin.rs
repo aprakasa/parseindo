@@ -1,6 +1,6 @@
 //! Bentuk teks untuk papan klip.
 
-use berkas_ocr::dokumen::KOLOM_ANGGOTA;
+use parseindo_ocr::dokumen::KOLOM_ANGGOTA;
 
 /// Sel berangka ditulis sebagai rumus teks. Tanpa ini Excel membulatkan NIK
 /// (hanya 15 digit yang disimpan) dan mengubah RT/RW menjadi tanggal.

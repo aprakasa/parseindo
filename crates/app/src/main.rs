@@ -9,8 +9,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use berkas_ocr::dokumen::{Field, Jenis};
-use berkas_ocr::sumber::{self, Sumber};
 use gpui_kit::base::StyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
@@ -23,6 +21,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use parseindo_ocr::dokumen::{Field, Jenis};
+use parseindo_ocr::sumber::{self, Sumber};
 
 use mesin::Hasil;
 use salin::{sel_excel, tabel_anggota, tabel_excel};
@@ -972,7 +972,7 @@ impl Render for Aplikasi {
     }
 }
 
-const JUDUL: &str = concat!("Berkas ", env!("CARGO_PKG_VERSION"));
+const JUDUL: &str = concat!("Parseindo ", env!("CARGO_PKG_VERSION"));
 
 fn main() {
     let awal: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -990,8 +990,8 @@ fn main() {
                 title: Some(JUDUL.into()),
                 ..Default::default()
             }),
-            // Mencocokkan jendela dengan berkas.desktop di Linux.
-            app_id: Some("berkas".into()),
+            // Mencocokkan jendela dengan parseindo.desktop di Linux.
+            app_id: Some("parseindo".into()),
             ..Default::default()
         };
         open_window(opsi, cx, move |window, cx| {

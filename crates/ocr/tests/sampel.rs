@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
-use berkas_ocr::dokumen::{Jenis, urai};
-use berkas_ocr::mutu::peringatan;
-use berkas_ocr::sumber::Sumber;
-use berkas_ocr::{Mesin, Model, Opsi, RUNTIME, muat_gambar};
+use parseindo_ocr::dokumen::{Jenis, urai};
+use parseindo_ocr::mutu::peringatan;
+use parseindo_ocr::sumber::Sumber;
+use parseindo_ocr::{Mesin, Model, Opsi, RUNTIME, muat_gambar};
 
 const VARIAN: [&str; 6] = ["bersih", "foto", "putar90", "putar180", "kecil", "rapat"];
 
