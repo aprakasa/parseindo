@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: [situs/**, scripts/buat-situs.ps1, .github/workflows/situs.yml]
   pull_request:
 
 concurrency:

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parseindo: baca KTP, KK, SIM, dan STNK di komputer sendiri</title>
+<meta name="description" content="Aplikasi gratis untuk Windows, macOS, dan Linux yang membaca dokumen Indonesia dari foto atau PDF, lalu menyusun datanya supaya bisa disalin. Berjalan tanpa internet.">
+<link rel="canonical" href="https://aprakasa.github.io/parseindo/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="id_ID">
+<meta property="og:url" content="https://aprakasa.github.io/parseindo/">
+<meta property="og:title" content="Parseindo">
+<meta property="og:description" content="Baca dokumen Indonesia dari foto atau PDF tanpa internet, lalu salin datanya.">
+<meta property="og:image" content="https://aprakasa.github.io/parseindo/tangkapan-layar.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dce8f0">
+<link rel="icon" type="image/png" href="ikon.png">
+<link rel="preload" href="gantari.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="gaya.css">
+<script type="module" src="situs.js"></script>
+</head>
+<body>
+<a class="lewati" href="#isi">Langsung ke isi</a>
+
+<div class="pembuka">
+  <header class="kepala lebar">
+    <a class="merek" href="./"><img src="ikon.png" alt="" width="32" height="32">Parseindo</a>
+    <nav aria-label="Utama">
+      <a href="#dokumen">Dokumen</a>
+      <a href="#unduh">Unduh</a>
+      <a href="#privasi">Privasi</a>
+      <a href="https://github.com/aprakasa/parseindo">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="isi">
+  <section class="hero lebar">
+    <h1>Tarik foto dokumennya, salin datanya.</h1>
+    <div class="ajakan">
+      <p>Parseindo membaca KTP, KK, SIM, STNK, dan dokumen lain dari foto atau PDF, lalu memisahkan isinya per isian. Semua diproses di komputer Anda, tanpa internet.</p>
+      <div class="unduh-cepat">
+        <a class="tombol" id="unduh-utama" href="#unduh">Pilih unduhan</a>
+        <details class="pilihan" id="pilihan">
+          <summary>Versi lain</summary>
+          <div class="menu">
+            <p>Windows 10/11</p>
+            <a data-paket="windows-x64.zip" href="{{url:windows-x64.zip}}">Intel atau AMD <small>.zip, {{ukuran:windows-x64.zip}}</small></a>
+            <a data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}">ARM <small>.zip, {{ukuran:windows-arm64.zip}}</small></a>
+            <p>macOS 14 ke atas</p>
+            <a data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}">Apple Silicon <small>.zip, {{ukuran:macos-arm64.zip}}</small></a>
+            <p>Linux</p>
+            <a data-paket="linux-x64.deb" href="{{url:linux-x64.deb}}">Intel atau AMD <small>.deb, {{ukuran:linux-x64.deb}}</small></a>
+            <a data-paket="linux-x64.tar.gz" href="{{url:linux-x64.tar.gz}}">Intel atau AMD <small>.tar.gz, {{ukuran:linux-x64.tar.gz}}</small></a>
+            <a data-paket="linux-arm64.deb" href="{{url:linux-arm64.deb}}">ARM <small>.deb, {{ukuran:linux-arm64.deb}}</small></a>
+            <a data-paket="linux-arm64.tar.gz" href="{{url:linux-arm64.tar.gz}}">ARM <small>.tar.gz, {{ukuran:linux-arm64.tar.gz}}</small></a>
+          </div>
+        </details>
+      </div>
+      <p class="keterangan" id="unduh-keterangan">Versi {{versi}}, gratis, untuk Windows, macOS, dan Linux.</p>
+    </div>
+  </section>
+
+  <section class="panggung lebar" id="panggung" aria-label="Contoh cara kerja dengan data fiktif">
+    <svg class="benang" id="benang" aria-hidden="true"></svg>
+    <div class="ruang" aria-hidden="true">
+      <div class="kartu" id="kartu" data-jenis="ktp">
+        <div class="lapis bayang"></div>
+        <div class="lapis kertas"></div>
+        <div class="lapis tinta" id="tinta"></div>
+        <div class="lapis kotak" id="kotak"></div>
+        <div class="lapis sinar"></div>
+      </div>
+    </div>
+    <div class="hasil">
+      <div class="jenis" role="group" aria-label="Pilih contoh dokumen">
+        <button type="button" data-contoh="ktp" aria-pressed="true">KTP</button>
+        <button type="button" data-contoh="sim" aria-pressed="false">SIM</button>
+        <button type="button" data-contoh="stnk" aria-pressed="false">STNK</button>
+      </div>
+      <dl id="isian">
+        <div><dt>NIK</dt><dd>3273015508900003</dd></div>
+        <div><dt>Nama</dt><dd>SITI RAHAYU WULANDARI</dd></div>
+        <div><dt>Tempat Lahir</dt><dd>BANDUNG</dd></div>
+        <div><dt>Tanggal Lahir</dt><dd>15-08-1990</dd></div>
+        <div><dt>Jenis Kelamin</dt><dd>PEREMPUAN</dd></div>
+        <div><dt>Alamat</dt><dd>JL. CIHAMPELAS NO. 160B</dd></div>
+        <div><dt>RT/RW</dt><dd>004/011</dd></div>
+        <div><dt>Kel/Desa</dt><dd>CIPAGANTI</dd></div>
+      </dl>
+      <p class="keterangan">Ilustrasi dengan data fiktif.</p>
+    </div>
+    <p class="hanya-pembaca" role="status" id="kabar"></p>
+  </section>
+</div>
+
+<section class="pakai lebar">
+  <h2>Cara pakai</h2>
+  <ol>
+    <li><h3>Tarik file ke jendela</h3><p>Bisa beberapa foto sekaligus, atau PDF berisi banyak halaman. Jenis dokumennya dikenali sendiri.</p></li>
+    <li><h3>Cocokkan dengan gambarnya</h3><p>Foto dan hasilnya tampil bersebelahan. Isian yang meragukan ditandai, dan bisa langsung Anda betulkan.</p></li>
+    <li><h3>Salin</h3><p>Per isian, semuanya sekaligus, atau dalam bentuk kolom untuk Excel. NIK tidak berubah saat ditempel di Excel.</p></li>
+  </ol>
+  <figure>
+    <img src="tangkapan-layar.png" width="1672" height="1196" loading="lazy" alt="Jendela Parseindo. Di kiri daftar file dan foto Kartu Keluarga contoh, di kanan isian seperti Nomor KK, Kepala Keluarga, dan Alamat dengan tombol salin.">
+    <figcaption>Parseindo di Windows, dengan Kartu Keluarga fiktif.</figcaption>
+  </figure>
+</section>
+
+<section class="dokumen lebar" id="dokumen">
+  <div>
+    <h2>Dokumen yang dikenali</h2>
+    <p>Selain dibaca, isinya diperiksa sebisanya supaya salah baca lebih mudah ketahuan.</p>
+    <p>Dokumen lain tetap dibaca, tetapi ditampilkan sebagai teks per baris.</p>
+    <p>File yang diterima: JPG, PNG, WEBP, BMP, dan PDF.</p>
+  </div>
+  <table>
+    <thead><tr><th scope="col">Dokumen</th><th scope="col">Yang diperiksa</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">KTP</th><td>NIK dicocokkan dengan tanggal lahir dan jenis kelamin</td></tr>
+      <tr><th scope="row">Kartu Keluarga</th><td>Sama seperti KTP, untuk tiap anggota</td></tr>
+      <tr><th scope="row">Akta kelahiran</th><td>Tanggal yang ditulis dengan huruf diubah ke angka, lalu dicocokkan dengan NIK</td></tr>
+      <tr><th scope="row">SIM</th><td>Format tanggal</td></tr>
+      <tr><th scope="row">STNK dan BPKB</th><td>Format nomor polisi dan nomor BPKB, serta panjang nomor rangka</td></tr>
+      <tr><th scope="row">NPWP</th><td>Panjang nomor</td></tr>
+      <tr><th scope="row">BPJS Kesehatan</th><td>NIK dicocokkan dengan tanggal lahir</td></tr>
+      <tr><th scope="row">Paspor</th><td>Angka pemeriksa di dua baris kode bawah</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="unduhan" id="unduh">
+  <div class="lebar">
+    <h2>Unduh Parseindo {{versi}}</h2>
+    <p class="keterangan" id="unduh-catatan">Pilih sesuai sistem Anda. Butuh RAM 4 GB ke atas, disarankan 8 GB.</p>
+
+    <div class="sistem" data-os="windows">
+      <h3>Windows <small>10 atau 11</small></h3>
+      <ul>
+        <li><a data-paket="windows-x64.zip" href="{{url:windows-x64.zip}}">Intel atau AMD</a> <span>.zip, {{ukuran:windows-x64.zip}}</span> <a class="cek" href="{{url:windows-x64.zip}}.sha256">checksum</a></li>
+        <li><a data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}">ARM</a> <span>.zip, {{ukuran:windows-arm64.zip}}</span> <a class="cek" href="{{url:windows-arm64.zip}}.sha256">checksum</a></li>
+      </ul>
+      <p>Ekstrak semuanya, lalu buka <code>Parseindo.exe</code>. Folder <code>models</code> harus tetap di sebelahnya.</p>
+    </div>
+    <div class="sistem" data-os="macos">
+      <h3>macOS <small>14 ke atas</small></h3>
+      <ul>
+        <li><a data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}">Apple Silicon</a> <span>.zip, {{ukuran:macos-arm64.zip}}</span> <a class="cek" href="{{url:macos-arm64.zip}}.sha256">checksum</a></li>
+      </ul>
+      <p>Ekstrak, lalu pindahkan <code>Parseindo.app</code> ke Applications. Mac dengan prosesor Intel tidak didukung.</p>
+    </div>
+    <div class="sistem" data-os="linux">
+      <h3>Linux <small>Ubuntu 22.04, Debian 12, atau yang lebih baru</small></h3>
+      <ul>
+        <li><a data-paket="linux-x64.deb" href="{{url:linux-x64.deb}}">Intel atau AMD</a> <span>.deb, {{ukuran:linux-x64.deb}}</span> <a class="cek" href="{{url:linux-x64.deb}}.sha256">checksum</a></li>
+        <li><a data-paket="linux-x64.tar.gz" href="{{url:linux-x64.tar.gz}}">Intel atau AMD</a> <span>.tar.gz, {{ukuran:linux-x64.tar.gz}}</span> <a class="cek" href="{{url:linux-x64.tar.gz}}.sha256">checksum</a></li>
+        <li><a data-paket="linux-arm64.deb" href="{{url:linux-arm64.deb}}">ARM</a> <span>.deb, {{ukuran:linux-arm64.deb}}</span> <a class="cek" href="{{url:linux-arm64.deb}}.sha256">checksum</a></li>
+        <li><a data-paket="linux-arm64.tar.gz" href="{{url:linux-arm64.tar.gz}}">ARM</a> <span>.tar.gz, {{ukuran:linux-arm64.tar.gz}}</span> <a class="cek" href="{{url:linux-arm64.tar.gz}}.sha256">checksum</a></li>
+      </ul>
+      <p>Untuk <code>.deb</code>, jalankan <code>sudo apt install ./namafile.deb</code>. Di distro lain, pakai <code>.tar.gz</code>: ekstrak, lalu jalankan <code>./parseindo</code>.</p>
+    </div>
+
+    <div class="peringatan">
+      <h3>Kalau muncul peringatan keamanan</h3>
+      <p>Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS Gatekeeper bisa memperingatkan Anda. Cocokkan checksum-nya dulu. Di macOS, izinkan lewat System Settings, bagian Privacy &amp; Security.</p>
+      <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dan Ubuntu dengan prosesor Intel atau AMD. Versi macOS dan ARM lolos pembuatan paket, tetapi belum dicoba di perangkat aslinya.</p>
+    </div>
+  </div>
+</section>
+
+<section class="catatan lebar" id="privasi">
+  <div>
+    <h2>Privasi</h2>
+    <ul>
+      <li>Aplikasinya tidak mengakses internet, tidak punya akun, dan tidak mengirim data pemakaian.</li>
+      <li>Isi dokumen hanya ada di memori selama aplikasi terbuka. Yang disimpan hanya pilihan tampilan terang atau gelap.</li>
+      <li>Teks yang Anda salin masuk ke clipboard. Kalau riwayat clipboard aktif (Win+V di Windows), data itu ikut tersimpan di sana.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Batasan</h2>
+    <ul>
+      <li>OCR bisa salah, dan salah baca pada nama atau alamat tidak selalu ketahuan. Cocokkan selalu dengan gambarnya.</li>
+      <li>Akta, STNK, BPKB, NPWP, dan BPJS baru diuji dengan dokumen fiktif. KK dan paspor baru diuji dengan masing-masing satu dokumen asli.</li>
+      <li>Tulisan tangan dan foto HEIC belum didukung.</li>
+      <li>Parseindo hanya membaca tulisan. Ia tidak memeriksa keaslian dokumen dan tidak terhubung dengan instansi mana pun.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="kaki">
+  <div class="lebar">
+    <p>Parseindo adalah perangkat lunak sumber terbuka dengan lisensi MIT.</p>
+    <nav aria-label="Kaki halaman">
+      <a href="https://github.com/aprakasa/parseindo">Kode sumber</a>
+      <a href="https://github.com/aprakasa/parseindo/releases">Semua rilis</a>
+      <a href="https://github.com/aprakasa/parseindo/issues">Laporkan salah baca</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

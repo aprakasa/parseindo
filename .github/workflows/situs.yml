@@ -1,0 +1,51 @@
+name: Situs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - situs/**
+      - docs/tangkapan-layar.png
+      - packaging/parseindo.png
+      - scripts/buat-situs.ps1
+      - .github/workflows/situs.yml
+  # Tautan unduhan mengikuti rilis terbaru.
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: situs
+  cancel-in-progress: false
+
+jobs:
+  terbit:
+    name: Terbitkan situs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.terbit.outputs.page_url }}
+    steps:
+      # Saat dipicu rilis, tetap pakai situs terbaru di main, bukan isi tag-nya.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Susun situs
+        shell: pwsh
+        run: ./scripts/buat-situs.ps1 -Repo $env:GITHUB_REPOSITORY
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/situs
+      - id: terbit
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
