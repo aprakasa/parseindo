@@ -1,64 +1,38 @@
 //! Gambar dokumen yang ditampilkan di panel kiri.
 
-use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::*;
-use parseindo_ocr::sumber::{FormatFoto, baca_foto};
+use anyhow::{Context, Result};
+use cpui::Bitmap;
+use parseindo_ocr::sumber::Sumber;
+use parseindo_ocr::tanpa_panik;
 
 #[derive(Clone)]
 pub enum Gambar {
     Foto(PathBuf),
-    /// Halaman PDF yang sudah dirender.
-    Halaman(Arc<Image>),
+    /// Halaman PDF yang sudah dirender (JPEG).
+    Halaman(Arc<[u8]>),
 }
 
 impl Gambar {
-    pub fn halaman(jpeg: Vec<u8>) -> Self {
-        Self::Halaman(Arc::new(Image::from_bytes(ImageFormat::Jpeg, jpeg)))
-    }
-
-    pub fn sumber(&self) -> ImageSource {
-        match self {
-            // Path tidak boleh diserahkan langsung ke gpui: file yang bukan gambar akan
-            // dirender sebagai SVG, dan SVG bisa membuka file lain atau alamat jaringan.
+    /// Dipanggil dari thread latar, karena membuka foto besar butuh waktu.
+    pub fn buka(&self) -> Result<Bitmap> {
+        tanpa_panik("Gambar ini gagal dibuka.", || match self {
+            // `Sumber` memeriksa isi filenya, jadi file yang bukan foto ditolak.
             Self::Foto(path) => {
-                let path = path.clone();
-                (move |window: &mut Window, cx: &mut App| window.use_asset::<PemuatFoto>(&path, cx))
-                    .into()
+                let foto = Sumber::Foto(path.clone()).muat()?;
+                let (lebar, tinggi) = foto.dimensions();
+                let rgba: Vec<u8> = foto
+                    .as_raw()
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .flat_map(|&[r, g, b]| [r, g, b, 255])
+                    .collect();
+                Bitmap::from_rgba(lebar, tinggi, rgba).context("ukuran gambar tidak wajar")
             }
-            Self::Halaman(gambar) => gambar.clone().into(),
-        }
-    }
-
-    /// Membuang gambar dari memori.
-    pub fn lepas(self, cx: &mut App) {
-        match self {
-            Self::Foto(path) => cx.remove_asset::<PemuatFoto>(&path),
-            Self::Halaman(gambar) => gambar.remove_asset(cx),
-        }
-    }
-}
-
-enum PemuatFoto {}
-
-impl Asset for PemuatFoto {
-    type Source = PathBuf;
-    type Output = Result<Arc<RenderImage>, ImageCacheError>;
-
-    fn load(path: PathBuf, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
-        let svg = cx.svg_renderer();
-        async move {
-            let (format, isi) = baca_foto(&path)?;
-            // SVG sengaja tidak ada di sini.
-            let format = match format {
-                FormatFoto::Jpeg => ImageFormat::Jpeg,
-                FormatFoto::Png => ImageFormat::Png,
-                FormatFoto::Webp => ImageFormat::Webp,
-                FormatFoto::Bmp => ImageFormat::Bmp,
-            };
-            Ok(Image::from_bytes(format, isi).to_image_data(svg)?)
-        }
+            Self::Halaman(jpeg) => Ok(Bitmap::from_jpeg(jpeg)?),
+        })?
     }
 }

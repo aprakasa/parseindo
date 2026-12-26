@@ -1,6 +1,6 @@
 # Panduan untuk agen
 
-Parseindo adalah aplikasi desktop (Rust, GPUI) yang membaca KTP, KK, dan dokumen Indonesia
+Parseindo adalah aplikasi desktop (Rust, CPUI) yang membaca KTP, KK, dan dokumen Indonesia
 lain dari foto atau PDF, sepenuhnya di komputer pengguna. Repo ini publik.
 
 ## Data pribadi
@@ -49,9 +49,8 @@ Cara menambah jenis dokumen ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Foto dan PDF dianggap file yang tidak dipercaya.
 
-- Foto dibuka lewat `sumber::baca_foto`, yang memeriksa isinya. Jangan memberikan path langsung
-  ke `img()` GPUI: file yang bukan gambar dirender sebagai SVG, dan SVG bisa membuka file lain
-  atau alamat jaringan.
+- Foto dibuka lewat `Sumber::muat`, yang memeriksa isinya, juga untuk ditampilkan. Jangan
+  menebak jenis file dari namanya.
 - PDF dibuka lewat `Sumber`, yang membatasi ukuran, waktu, dan panik.
 - Semua sel untuk Excel lewat `sel_excel`.
 - Folder `models` hanya dicari di sebelah program, karena isinya termasuk pustaka yang dijalankan.
@@ -70,10 +69,10 @@ Foto dan PDF dianggap file yang tidak dipercaya.
 
 ## Pustaka yang dikunci
 
-- `oar-ocr`, `ort`, `hayro`, dan `gpui-kit` dikunci ke satu versi. Versi `ort` harus sama dengan
+- `oar-ocr`, `ort`, `hayro`, dan `cpui` dikunci ke satu versi. Versi `ort` harus sama dengan
   yang dipakai `oar-ocr`.
-- Fitur `x11` milik `gpui-kit` tidak bisa dipakai, karena bentrok lewat `unicode-properties`. Di
-  Linux, fitur itu dinyalakan lewat `gpui-fast-platform`.
+- `cpui` masih 0.x, jadi API-nya bisa berubah di tiap versi. Manifest Windows dipasang di
+  `crates/app/build.rs`, karena cpui tidak menyertakannya.
 - Mac Intel tidak didukung, karena ONNX Runtime tidak menyediakannya.
 - GitHub Actions dikunci ke hash commit, dan unduhan di `scripts/unduh-model.ps1` ke checksum.
 

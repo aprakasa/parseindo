@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Memasang yang dibutuhkan GPUI untuk dibangun di Debian dan Ubuntu.
+# Memasang yang dibutuhkan CPUI untuk dibangun di Debian dan Ubuntu.
 set -euo pipefail
 
 sudo apt-get update

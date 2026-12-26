@@ -1,32 +1,9 @@
 //! Pilihan tampilan: ikut sistem, terang, atau gelap.
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use gpui_kit::assets::{Assets, IconName, icon_assets};
-use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
-use gpui_kit::{App, AssetSource, Hsla, Result, SharedString, Window};
-
-icon_assets!(IkonTambahan, [Monitor]);
-
-/// Ikon bawaan gpui-kit ditambah ikon yang tidak termasuk di dalamnya.
-pub struct Aset;
-
-impl AssetSource for Aset {
-    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        match IkonTambahan.load(path)? {
-            Some(isi) => Ok(Some(isi)),
-            None => Assets.load(path),
-        }
-    }
-
-    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut daftar = Assets.list(path)?;
-        daftar.extend(IkonTambahan.list(path)?);
-        Ok(daftar)
-    }
-}
+use cpui::{Appearance, IconName};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Tema {
@@ -55,15 +32,13 @@ impl Tema {
         }
     }
 
-    pub fn terapkan(self, window: &Window, cx: &mut App) {
-        let mode = match self {
-            Self::Sistem => window.appearance().into(),
-            Self::Terang => ThemeMode::Light,
-            Self::Gelap => ThemeMode::Dark,
-        };
-        Theme::change(mode, None, cx);
-        #[cfg(windows)]
-        warnai_judul(window, mode.is_dark());
+    /// Warna bilah judul ikut diatur oleh cpui.
+    pub fn tampilan(self) -> Appearance {
+        match self {
+            Self::Sistem => Appearance::System,
+            Self::Terang => Appearance::Light,
+            Self::Gelap => Appearance::Dark,
+        }
     }
 
     /// Pilihan terakhir pengguna; ikut sistem bila belum ada atau tidak terbaca.
@@ -105,15 +80,6 @@ impl Tema {
     }
 }
 
-/// Warna tulisan peringatan. Kuning bawaan tema terlalu pucat di latar putih.
-pub fn warna_peringatan(cx: &App) -> Hsla {
-    let mut warna = cx.theme().warning;
-    if !cx.theme().mode.is_dark() {
-        warna.l *= 0.55;
-    }
-    warna
-}
-
 fn lokasi() -> Option<PathBuf> {
     let env = |nama| {
         std::env::var_os(nama)
@@ -128,30 +94,6 @@ fn lokasi() -> Option<PathBuf> {
         env("XDG_CONFIG_HOME").or_else(|| Some(env("HOME")?.join(".config")))?
     };
     Some(folder.join("Parseindo").join("tema.txt"))
-}
-
-/// gpui hanya mewarnai bilah judul mengikuti sistem, bukan mengikuti tema aplikasi.
-#[cfg(windows)]
-fn warnai_judul(window: &Window, gelap: bool) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
-
-    let Ok(handle) = HasWindowHandle::window_handle(window) else {
-        return;
-    };
-    if let RawWindowHandle::Win32(h) = handle.as_raw() {
-        let nilai = i32::from(gelap);
-        // SAFETY: handle berasal dari jendela yang masih hidup, dan atribut ini
-        // meminta BOOL 4 byte. Kegagalan hanya membuat warna bilah judul tidak berubah.
-        unsafe {
-            DwmSetWindowAttribute(
-                h.hwnd.get() as _,
-                DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
-                (&raw const nilai).cast(),
-                size_of_val(&nilai) as u32,
-            );
-        }
-    }
 }
 
 #[cfg(test)]
