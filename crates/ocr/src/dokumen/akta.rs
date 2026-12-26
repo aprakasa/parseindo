@@ -218,7 +218,13 @@ pub(super) fn urai(kata: &[Kata]) -> Vec<Field> {
         .trim_start_matches(|c: char| c.is_lowercase() || c == '.' || c == ':')
         .to_owned();
 
-    let tempat = k.sampai(&bahwa, &[TANGGAL]);
+    let tempat = k.sampai(&bahwa, &[TANGGAL]).map(|mut n| {
+        // Sisa kata "di" yang terpotong di antara dua kotak: "li BANDUNG".
+        n.isi = pola!(r"^[a-z1|]{1,2}\s+([A-Z])")
+            .replace(&n.isi, "$1")
+            .into_owned();
+        n
+    });
     let lahir = k.sampai(&tanggal, &["telah lahir"]);
     let nama = k.sampai(&telah, &["anak ke", KUTIPAN]);
     let urutan = k.sampai(&anak, &["dari"]);

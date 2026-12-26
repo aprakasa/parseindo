@@ -2138,7 +2138,7 @@ mod tests {
             t("menurut stbld", 0.0, 260.0),
             t("in accordance with state gazette", 0.0, 290.0),
             t("bahwa di", 0.0, 320.0),
-            t("BANDUNG", 100.0, 320.0),
+            t("li BANDUNG", 100.0, 320.0),
             t("pada tanggal", 400.0, 320.0),
             t("SEMBILAN BELAS", 550.0, 320.0),
             t("that in", 0.0, 350.0),
