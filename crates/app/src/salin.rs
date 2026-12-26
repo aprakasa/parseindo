@@ -2,14 +2,19 @@
 
 use parseindo_ocr::dokumen::KOLOM_ANGGOTA;
 
-/// Sel berangka ditulis sebagai rumus teks. Tanpa ini Excel membulatkan NIK
-/// (hanya 15 digit yang disimpan) dan mengubah RT/RW menjadi tanggal.
+/// Hanya kata biasa yang ditulis apa adanya; selebihnya menjadi rumus teks. Tanpa ini Excel
+/// membulatkan NIK (hanya 15 digit yang disimpan), mengubah RT/RW menjadi tanggal, dan
+/// menjalankan isi dokumen yang berbentuk rumus. Tanda kutip termasuk berbahaya, karena
+/// `"=A1"` dibaca Excel sebagai `=A1`.
 pub fn sel_excel(nilai: &str) -> String {
     let nilai = nilai.trim_start_matches([':', ' ']);
-    if nilai.contains(|c: char| c.is_ascii_digit()) || nilai.starts_with(['=', '+', '-', '@']) {
-        format!("=\"{}\"", nilai.replace('"', "\"\""))
+    let nilai = nilai.replace(char::is_control, " ");
+    let biasa = nilai.starts_with(char::is_alphabetic)
+        && !nilai.contains(|c: char| c.is_ascii_digit() || c == '"');
+    if biasa || nilai.is_empty() {
+        nilai
     } else {
-        nilai.to_owned()
+        format!("=\"{}\"", nilai.replace('"', "\"\""))
     }
 }
 
@@ -89,6 +94,11 @@ mod tests {
     #[test]
     fn isi_dokumen_tidak_bisa_menjadi_rumus() {
         assert_eq!(sel_excel("=A1&\"x\""), "=\"=A1&\"\"x\"\"\"");
+        // Tanda kutip di awal sel dibuang Excel, jadi rumusnya tidak boleh lolos.
+        assert_eq!(sel_excel("\"=PI()\""), "=\"\"\"=PI()\"\"\"");
+        assert_eq!(sel_excel(": \u{a0}=PI()"), "=\"\u{a0}=PI()\"");
+        assert_eq!(sel_excel("BUDI\n=PI()"), "BUDI =PI()");
+        assert_eq!(sel_excel(""), "");
         assert_eq!(tabel_excel("No\tNama\n1\tDEWI"), "No\tNama\n=\"1\"\tDEWI");
     }
 }
