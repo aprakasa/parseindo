@@ -20,7 +20,7 @@ structured fields ready to copy. Nothing leaves your computer.*
 | Akta kelahiran | Tanggal terbilang diubah ke angka dan dicocokkan dengan NIK |
 | SIM | Format tanggal |
 | STNK dan BPKB | Format nomor polisi, nomor BPKB, dan panjang nomor rangka |
-| NPWP | Panjang nomor |
+| NPWP | Panjang nomor; di kartu badan terbitan baru, nomor 15 dan 16 digit dicocokkan |
 | BPJS Kesehatan | NIK dicocokkan dengan tanggal lahir |
 | Paspor | Angka pemeriksa di dua baris kode bawah (MRZ) |
 

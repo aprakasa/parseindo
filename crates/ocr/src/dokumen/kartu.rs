@@ -4,14 +4,137 @@ use super::*;
 
 // ---------------------------------------------------------------- NPWP
 
+/// Jenis kantor pajak yang tercetak sesudah "KPP".
+const KPP: &[&str] = &[
+    "PRATAMA",
+    "MADYA",
+    "WAJIBPAJAK",
+    "BADAN",
+    "PERUSAHAAN",
+    "PENANAMAN",
+    "MINYAK",
+];
+
+/// Menyatukan potongan teks yang bersambung dalam satu baris. Nomor di kartu baru dicetak
+/// begitu besar sehingga sering terbelah, dengan huruf di batasnya terbaca dua kali.
+fn satukan(kata: &[Kata]) -> Vec<Kata> {
+    let mut urut = kata.to_vec();
+    urut.sort_by(|a, b| a.kiri.total_cmp(&b.kiri));
+    let mut hasil: Vec<Kata> = vec![];
+    for k in urut {
+        let sambungan = hasil.iter_mut().find(|a| {
+            let tinggi = a.tinggi.max(k.tinggi);
+            a.tinggi.min(k.tinggi) > 0.7 * tinggi
+                && (a.v_kanan - k.v_kiri).abs() < 0.3 * tinggi
+                && k.kanan > a.kanan
+                && (k.kiri - a.kanan).abs() < tinggi
+        });
+        let Some(a) = sambungan else {
+            hasil.push(k);
+            continue;
+        };
+        let huruf: Vec<char> = a.isi.chars().collect();
+        let lebar = (a.kanan - a.kiri) / huruf.len().max(1) as f32;
+        let tindih = (a.kanan - k.kiri) / lebar;
+        // Titik lebih sempit daripada angka, jadi boleh lebih satu huruf.
+        let maks = if tindih > 0.5 {
+            tindih.round() as usize + 1
+        } else {
+            0
+        };
+        let kembar = (1..=maks.min(huruf.len()))
+            .rev()
+            .map(|n| huruf[huruf.len() - n..].iter().collect::<String>())
+            .find(|ekor| k.isi.starts_with(ekor.as_str()));
+        match kembar {
+            Some(ekor) => a.isi.push_str(&k.isi[ekor.len()..]),
+            None => {
+                a.isi.push(' ');
+                a.isi.push_str(&k.isi);
+            }
+        }
+        a.yakin = a.yakin.min(k.yakin);
+        a.tinggi = a.tinggi.max(k.tinggi);
+        a.kanan = k.kanan;
+        a.v_kanan = k.v_kanan;
+    }
+    hasil.sort_by(|a, b| a.v().total_cmp(&b.v()));
+    hasil
+}
+
 pub(super) fn kenali_npwp(kata: &[Kata]) -> bool {
+    // Cukup ekornya, supaya nomor yang sebagian salah baca tetap dikenali lalu ditandai.
+    static POLA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.\d-\d{3}\.\d{3}").unwrap());
+    let kata = &satukan(kata)[..];
     let memuat = |isi: &str| kata.iter().any(|k| inti(&k.isi).contains(isi));
-    // Kata "NPWP" saja juga ada di faktur dan surat lain.
-    memuat("NPWP") && (memuat("JENDERALPAJAK") || memuat("KPPPRATAMA"))
+    // Sisi belakang kartu hanya berisi petunjuk, jadi tidak ada yang bisa diurai.
+    let belakang = [
+        "DICANTUMKANDALAMHAL",
+        "PERMOHONANPINDAHALAMAT",
+        "TIDAKDIPUNGUTBIAYA",
+    ];
+    if belakang.into_iter().any(memuat)
+        && !kata
+            .iter()
+            .any(|k| cari_nomor(&tanpa_label(k).isi, 15..=16).is_some())
+    {
+        return false;
+    }
+    let kpp = KPP.iter().any(|jenis| memuat(&format!("KPP{jenis}")));
+    // Kata "NPWP" saja juga ada di faktur dan surat lain. Di sebagian kartu baru kata itu
+    // hanya ada di logonya, yang tidak selalu terbaca.
+    (memuat("NPWP") && (memuat("JENDERALPAJAK") || kpp))
+        || (kpp && kata.iter().any(|k| POLA.is_match(&k.isi)))
+}
+
+/// Tanpa "NPWP :" atau "NPWP16:" di depannya.
+fn tanpa_label(k: &Kata) -> Nilai {
+    static AWALAN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^NPWP\s*(?:[1Il|][6G]\s*:|:)?\s*").unwrap());
+    Nilai {
+        isi: AWALAN.replace(&k.isi, "").into_owned(),
+        yakin: k.yakin,
+    }
+}
+
+/// Nomor 16 digit di baris "NPWP16: ...", yang ada di kartu terbitan baru.
+fn npwp16(k: &Kata) -> Option<Nilai> {
+    static AWALAN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^NPWP\s*[1Il|][6G]\s*[:.;]?\s*").unwrap());
+    let awalan = AWALAN.find(&k.isi)?;
+    let isi = k.isi[awalan.end()..].to_owned();
+    cari_nomor(&isi, 16..=16)?;
+    Some(Nilai {
+        isi,
+        yakin: k.yakin,
+    })
+}
+
+/// NPWP 16 digit milik penduduk adalah NIK-nya. Milik badan dan orang asing adalah angka 0
+/// ditambah nomor 15 digit, jadi kedua nomornya bisa saling membuktikan.
+fn cek_npwp16(nomor: &mut Field, panjang: &mut Field) {
+    if panjang.nilai.is_empty() {
+        return;
+    }
+    if let Some(sisa) = panjang.nilai.strip_prefix('0') {
+        if nomor.nilai.len() == 15 {
+            let cocok = sisa == nomor.nilai;
+            nomor.catatan = (!cocok).then_some("tidak cocok dengan NPWP 16 digit");
+            panjang.catatan = (!cocok).then_some("tidak cocok dengan nomor 15 digit");
+        }
+        return;
+    }
+    let lahir_wajar = isi_nik(&panjang.nilai).is_some_and(|(lahir, _)| {
+        let bagian = |r: std::ops::Range<usize>| lahir[r].parse::<u32>().unwrap_or(0);
+        (1..=31).contains(&bagian(0..2)) && (1..=12).contains(&bagian(2..4))
+    });
+    if !lahir_wajar {
+        panjang.catatan = Some("pola nomor tidak wajar");
+    }
 }
 
 pub(super) fn urai_npwp(kata: &[Kata]) -> Vec<Field> {
-    static AWALAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^NPWP\s*:?\s*").unwrap());
+    let kata = &satukan(kata)[..];
     const LABEL: DaftarLabel = &[
         ("nama", &["Nama"]),
         ("nik", &["NIK"]),
@@ -19,16 +142,39 @@ pub(super) fn urai_npwp(kata: &[Kata]) -> Vec<Field> {
     ];
     let tabel = Tabel::bebas(kata, LABEL);
 
-    let tanpa_awalan = |k: &Kata| Nilai {
-        isi: AWALAN.replace(&k.isi, "").into_owned(),
-        yakin: k.yakin,
-    };
+    let sama = |a: &Kata, b: Option<&Kata>| b.is_some_and(|b| std::ptr::eq(a, b));
     // Nomor NPWP memakai titik; NIK di kartu yang sama tidak.
-    let jangkar = kata.iter().find(|k| {
-        let isi = tanpa_awalan(k).isi;
+    let jangkar = kata.iter().filter(|k| npwp16(k).is_none()).find(|k| {
+        let isi = tanpa_label(k).isi;
         cari_nomor(&isi, 15..=16).is_some() && (isi.contains('.') || isi.len() < k.isi.len())
     });
-    let mut nomor = field_nomor("Nomor NPWP", jangkar.map(tanpa_awalan), 15..=16);
+    let mut nomor = field_nomor("Nomor NPWP", jangkar.map(tanpa_label), 15..=16);
+
+    let kpp = kata
+        .iter()
+        .find(|k| inti(&k.isi).starts_with("KPP") || berawalan(&k.isi, "KPPPRATAMA"));
+    let baris_nik = kata.iter().find(|k| berawalan(&k.isi, "NIK"));
+    let label16 = kata
+        .iter()
+        .any(|k| inti(&k.isi).starts_with("NPWP16") && !sama(k, jangkar));
+    // Kartu baru tidak mencantumkan NIK. KPP-nya ada di atas nomor.
+    let kpp_di_atas = kpp
+        .zip(jangkar)
+        .is_some_and(|(kpp, jangkar)| kpp.v() < jangkar.v());
+    let baru = baris_nik.is_none() && (label16 || kpp_di_atas);
+    let lain = |k: &&Kata| !sama(k, jangkar) && cari_nomor(&k.isi, 16..=16).is_some();
+    // Label "NPWP16" bisa saja salah baca, tetapi nomornya tetap yang itu.
+    let baris16 = kata
+        .iter()
+        .find(|k| npwp16(k).is_some())
+        .or_else(|| kata.iter().filter(|_| baru).find(lain));
+    let nilai16 = baris16.map(|k| npwp16(k).unwrap_or_else(|| nilai_dari(k)));
+    let mut panjang = field_nomor("NPWP 16 Digit", nilai16, 16..=16);
+    if nomor.nilai.len() == 16 && jangkar.is_some_and(|k| k.isi.contains('.')) {
+        // Nomor bertitik selalu 15 digit.
+        nomor.catatan = Some("bukan 15 digit");
+    }
+    cek_npwp16(&mut nomor, &mut panjang);
     if nomor.nilai.len() == 15 {
         let n = &nomor.nilai;
         nomor.nilai = format!(
@@ -42,50 +188,86 @@ pub(super) fn urai_npwp(kata: &[Kata]) -> Vec<Field> {
         );
     }
 
-    let kpp = kata
-        .iter()
-        .find(|k| inti(&k.isi).starts_with("KPP") || berawalan(&k.isi, "KPPPRATAMA"));
-    // Tanpa label yang terbaca pun, nomor 16 digit selain nomor NPWP adalah NIK.
+    // Tanpa label yang terbaca pun, nomor 16 digit lain di kartu lama adalah NIK.
     let lain = kata
         .iter()
-        .filter(|k| jangkar.is_none_or(|j| !std::ptr::eq(*k, j)))
+        .filter(|k| !sama(k, jangkar) && !sama(k, baris16))
         .map(nilai_dari);
-    let nik = tabel.ambil("nik").into_iter().chain(lain);
-    let baris_nik = kata.iter().find(|k| berawalan(&k.isi, "NIK"));
-    // Nama dan alamat tercetak tanpa label, berurutan di bawah nomor.
+    let nik = field_nomor("NIK", tabel.ambil("nik").into_iter().chain(lain), 16..=16);
+    // Di kartu baru labelnya kadang tidak ada, jadi tanggal yang berdiri sendiri juga diterima.
+    let berlabel =
+        |k: &Kata| berawalan(&k.isi, "TANGGALTERDAFTAR") || berawalan(&k.isi, "TERDAFTAR");
+    let hanya_tanggal =
+        |k: &Kata| cari_tanggal(&k.isi).is_some_and(|t| k.isi.len() - (t.akhir - t.mulai) <= 2);
+    let label_terdaftar = kata.iter().find(|k| berlabel(k));
+    let terdaftar = label_terdaftar
+        .filter(|k| cari_tanggal(&k.isi).is_some())
+        .or_else(|| {
+            kata.iter()
+                .filter(|k| jangkar.is_some_and(|j| k.v() > j.v()))
+                .find(|k| hanya_tanggal(k))
+        });
+
+    // Nama dan alamat tercetak tanpa label, berurutan di bawah nomor. KPP ada di paling
+    // bawah di kartu lama, dan di atas nomor di kartu baru.
     let polos: Vec<&Kata> = kata
         .iter()
         .filter(|k| jangkar.is_some_and(|j| k.v() > j.v() + 0.5 * j.tinggi))
-        .filter(|k| kpp.is_none_or(|p| k.v() < p.v() - 0.5 * p.tinggi))
+        .filter(|k| {
+            kpp.filter(|p| jangkar.is_some_and(|j| p.v() > j.v()))
+                .is_none_or(|p| k.v() < p.v() - 0.5 * p.tinggi)
+        })
         .filter(|k| jangkar.is_some_and(|j| (k.kiri - j.kiri).abs() < 4.0 * j.tinggi))
-        .filter(|k| !berawalan(&k.isi, "NIK") && cari_nomor(&k.isi, 15..=16).is_none())
+        .filter(|k| !berawalan(&k.isi, "NIK") && !berawalan(&k.isi, "NPWP"))
+        .filter(|k| cari_nomor(&k.isi, 15..=16).is_none())
+        .filter(|k| !berlabel(k) && !hanya_tanggal(k))
         .collect();
-    let nama = tabel
-        .ambil("nama")
-        .or_else(|| polos.first().map(|k| nilai_dari(k)));
-    let alamat = tabel.ambil("alamat").or_else(|| {
-        let batas = baris_nik.map_or(f32::NEG_INFINITY, Kata::v);
-        gabung(
-            polos
-                .iter()
-                .skip(1)
-                .filter(|k| k.v() > batas)
-                .map(|k| nilai_dari(k)),
-        )
-    });
+    // Nama dan alamat dipisahkan baris NIK atau NPWP16. Tanpa itu, di kartu baru alamatnya
+    // menjorok ke kanan, dan di kartu lama hanya baris pertama yang berisi nama.
+    let batas = [baris_nik, baris16]
+        .into_iter()
+        .flatten()
+        .map(Kata::v)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let menjorok = |k: &&Kata| k.kiri > polos[0].kiri + 3.0 * polos[0].tinggi;
+    let jumlah_nama = match polos.iter().filter(|k| k.v() <= batas).count() {
+        0 => polos.iter().position(menjorok).unwrap_or(1),
+        // Alamatnya tidak terbaca; jangan sampai barisnya masuk ke nama.
+        n if n == polos.len() => 1,
+        n => n,
+    };
+    let (baris_nama, alamat) = polos.split_at(jumlah_nama.min(polos.len()));
+    let mut bawah: Vec<&Kata> = alamat.iter().copied().filter(|k| k.v() > batas).collect();
+    // Logo di sebelah kanan bukan bagian alamat.
+    if let Some(awal) = bawah.first().copied() {
+        bawah.retain(|k| (k.kiri - awal.kiri).abs() < 4.0 * awal.tinggi);
+    }
+    let sambung = |baris: &[&Kata]| gabung(baris.iter().map(|k| nilai_dari(k)));
+    let nama = tabel.ambil("nama").or_else(|| sambung(baris_nama));
+    let alamat = tabel.ambil("alamat").or_else(|| sambung(&bawah));
+
     let mut hasil = vec![
         nomor,
         field("Nama", nama),
-        field_nomor("NIK", nik, 16..=16),
         field("Alamat", alamat),
         field("KPP", kpp.map(nilai_dari)),
+        panjang,
+        field_tanggal("Tanggal Terdaftar", terdaftar.map(nilai_dari)),
     ];
-    let boleh = [("NIK", baris_nik.is_some()), ("KPP", false)];
+    if !baru {
+        // Paling akhir, supaya kolom Excel kartu lama dan baru tetap sejajar.
+        hasil.push(nik);
+    }
+    let boleh = [
+        ("NIK", baris_nik.is_some()),
+        ("KPP", false),
+        ("NPWP 16 Digit", label16),
+        ("Tanggal Terdaftar", label_terdaftar.is_some()),
+    ];
     let curiga = ada_yang_hilang(&hasil, &boleh);
     tandai_kosong(&mut hasil, &boleh, curiga);
     hasil
 }
-
 // ---------------------------------------------------------------- BPJS
 
 pub(super) fn kenali_bpjs(kata: &[Kata]) -> bool {

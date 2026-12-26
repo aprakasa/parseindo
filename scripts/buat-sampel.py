@@ -154,6 +154,33 @@ def npwp():
         (60, 480, "KPP PRATAMA BANDUNG CIBEUNYING", "arial.ttf", 28)])
 
 
+def npwp_terbitan_baru(nomor, nama, nomor16, terdaftar):
+    baris = [
+        (522, 62, "KPP PRATAMA BANDUNG CIBEUNYING", "arial.ttf", 25),
+        (37, 180, nomor, "arialbd.ttf", 84),
+        (56, 328, nama, "arialbd.ttf", 32),
+        (56, 394, nomor16, "arial.ttf", 26),
+        (226, 460, "JL. CIHAMPELAS NO. 160B RT. 003 RW. 5", "arial.ttf", 24),
+        (226, 494, "CIPAGANTI, COBLONG", "arial.ttf", 24),
+        (226, 528, "KOTA BANDUNG JAWA BARAT", "arial.ttf", 24),
+        (226, 566, terdaftar, "arial.ttf", 24)]
+    return polos((1010, 616), (226, 232, 240), [b for b in baris if b[2]])
+
+
+def npwp_perorangan():
+    return npwp_terbitan_baru("09.254.294.3-407.000", "SITI RAHAYU WULANDARI",
+                              "NPWP16: 3273 0155 0890 0003", "Tanggal Terdaftar 14/03/2016")
+
+
+def npwp_badan():
+    return npwp_terbitan_baru("01.234.567.8-407.000", "PT. SINAR CONTOH ABADI",
+                              "NPWP16: 0012 3456 7840 7000", "14/03/2016")
+
+
+def npwp_tanpa16():
+    return npwp_terbitan_baru("01.234.567.8-407.000", "PT. SINAR CONTOH ABADI", None, "14/03/2016")
+
+
 def bpjs():
     return berlabel(
         (1010, 640), (222, 238, 226), ["KARTU INDONESIA SEHAT", "BPJS KESEHATAN"],
@@ -397,7 +424,9 @@ def main():
     for i, (nama, buat) in enumerate([("ktp", ktp), ("sim", sim), ("stnk", stnk), ("kk", kk), ("stnk2", stnk2),
                                  ("bpkb", bpkb), ("npwp", npwp), ("bpjs", bpjs), ("paspor", paspor),
                                  ("akta", akta), ("akta2", akta2),
-                                 ("kk-dua-baris", kk_dua_baris)]):
+                                 ("kk-dua-baris", kk_dua_baris), ("npwp-perorangan", npwp_perorangan),
+                                 ("npwp-badan", npwp_badan),
+                                 ("npwp-tanpa16", npwp_tanpa16)]):
         img, harapan = buat()
         acak = random.Random(100 + i)
         varian = {

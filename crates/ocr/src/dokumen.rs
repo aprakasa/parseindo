@@ -2057,4 +2057,155 @@ mod tests {
             ],
         );
     }
+
+    /// Seperti `t`, tetapi empat kali lebih besar: nomor di kartu NPWP baru.
+    fn besar(isi: &str, x: f32, y: f32) -> Teks {
+        let mut teks = t(isi, 0.0, 0.0);
+        teks.sudut = teks.sudut.map(|(a, b)| (x + 4.0 * a, y + 4.0 * b));
+        teks
+    }
+
+    /// Kartu terbitan baru: KPP di kanan atas, dan nomor 16 digit di bawah nama.
+    fn npwp_baru(nomor: &str, nama: &[&str], nomor16: &str) -> Vec<Teks> {
+        let mut teks = vec![
+            t("KPP PRATAMA BANDUNG CIBEUNYING", 500.0, 0.0),
+            besar(nomor, 20.0, 40.0),
+        ];
+        let mut y = 130.0;
+        for n in nama {
+            teks.push(t(n, 22.0, y));
+            y += 30.0;
+        }
+        teks.push(t(nomor16, 22.0, y + 10.0));
+        teks.push(t("JL. CIHAMPELAS NO. 160B", 120.0, y + 60.0));
+        teks.push(t("CIPAGANTI, COBLONG", 120.0, y + 90.0));
+        teks.push(t("KOTA BANDUNG JAWA BARAT", 120.0, y + 120.0));
+        teks.push(t("Kita", 700.0, y + 125.0));
+        teks.push(t("Tanggal Terdaftar 14/03/2016", 120.0, y + 150.0));
+        teks
+    }
+
+    #[test]
+    fn npwp_baru_perorangan() {
+        let d = urai(&npwp_baru(
+            "09.254.294.3-407.000",
+            &["SITI RAHAYU"],
+            "NPWP16: 3273 0155 0890 0003",
+        ));
+        assert_eq!(d.jenis, Jenis::Npwp);
+        cek(
+            &d.field,
+            &[
+                ("Nomor NPWP", "09.254.294.3-407.000"),
+                ("Nama", "SITI RAHAYU"),
+                (
+                    "Alamat",
+                    "JL. CIHAMPELAS NO. 160B CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT",
+                ),
+                ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+                ("NPWP 16 Digit", "3273015508900003"),
+                ("Tanggal Terdaftar", "14-03-2016"),
+            ],
+        );
+        assert!(d.field.iter().all(|f| f.catatan.is_none()));
+        assert_eq!(d.nilai("NIK"), None);
+    }
+
+    #[test]
+    fn npwp_baru_badan() {
+        let nama = ["PT. SINAR CONTOH ABADI", "SEJAHTERA"];
+        let mut teks = npwp_baru("01.234.567.8-407.000", &nama, "NPWP16: 0012 3456 7840 7000");
+        // Labelnya kadang tidak tercetak, dan kantornya bukan selalu KPP Pratama.
+        teks.last_mut().unwrap().isi = "14/03/2016".into();
+        teks[0].isi = "KPP MADYA BANDUNG".into();
+        // Kedua nomor sama, jadi keyakinan rendah pun sudah terbukti.
+        teks[1].keyakinan = 0.6;
+        let d = urai(&teks);
+        assert_eq!(d.jenis, Jenis::Npwp);
+        cek(
+            &d.field,
+            &[
+                ("Nomor NPWP", "01.234.567.8-407.000"),
+                ("Nama", "PT. SINAR CONTOH ABADI SEJAHTERA"),
+                ("NPWP 16 Digit", "0012345678407000"),
+                ("Tanggal Terdaftar", "14-03-2016"),
+            ],
+        );
+        assert!(d.field.iter().all(|f| f.catatan.is_none()));
+        assert_eq!(d.nilai("NIK"), None);
+    }
+
+    #[test]
+    fn npwp_baru_salah_digit_ditandai() {
+        let badan =
+            |nomor16: &str| urai(&npwp_baru("01.234.567.8-407.000", &["PT. SINAR"], nomor16)).field;
+        let beda = badan("NPWP16: 0012 3456 7340 7000");
+        assert!(catatan(&beda, "Nomor NPWP").is_some());
+        assert!(catatan(&beda, "NPWP 16 Digit").is_some());
+        // Bulan lahir 23 tidak mungkin ada di NIK.
+        let janggal = badan("NPWP16: 3273 0155 2390 0003");
+        assert!(catatan(&janggal, "NPWP 16 Digit").is_some());
+        // Labelnya salah baca, tetapi nomornya utuh.
+        let label = badan("NFWP1B: 0012 3456 7840 7000");
+        cek(&label, &[("NPWP 16 Digit", "0012345678407000")]);
+        // Kurang satu angka.
+        let kurang = badan("NPWP16: 0012 3456 7840 700");
+        cek(&kurang, &[("NPWP 16 Digit", ""), ("Nama", "PT. SINAR")]);
+        assert_eq!(catatan(&kurang, "NPWP 16 Digit"), Some(TIDAK_TERBACA));
+    }
+
+    #[test]
+    fn npwp_baru_nomor_terbelah() {
+        let urai_terbelah = |ekor: &str| {
+            let mut teks = npwp_baru("01.234.567.", &["PT. SINAR CONTOH ABADI", "SEJAHTERA"], "");
+            // Kartu ini tidak punya baris NPWP16, dan tulisan "NPWP" di logonya tidak terbaca.
+            teks.retain(|k| !k.isi.is_empty());
+            // Kotak kedua mulai satu setengah huruf sebelum kotak pertama berakhir.
+            teks.push(besar(ekor, 400.0, 40.0));
+            let jalan = teks.iter().position(|k| k.isi.starts_with("JL.")).unwrap();
+            let y = teks[jalan].sudut[0].1;
+            teks.push(t("B RT. 003", 340.0, y));
+            urai(&teks)
+        };
+        let d = urai_terbelah("7.8-407.000");
+        assert_eq!(d.jenis, Jenis::Npwp);
+        cek(
+            &d.field,
+            &[
+                ("Nomor NPWP", "01.234.567.8-407.000"),
+                ("Nama", "PT. SINAR CONTOH ABADI SEJAHTERA"),
+                (
+                    "Alamat",
+                    "JL. CIHAMPELAS NO. 160B RT. 003 CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT",
+                ),
+                ("Tanggal Terdaftar", "14-03-2016"),
+            ],
+        );
+        assert!(d.field.iter().all(|f| f.catatan.is_none()));
+        assert_eq!(d.nilai("NIK"), None);
+        // Angka di batasnya terbaca lain, jadi kelebihan satu angka.
+        let ragu = urai_terbelah("1.8-407.000");
+        assert_eq!(catatan(&ragu.field, "Nomor NPWP"), Some("bukan 15 digit"));
+    }
+
+    #[test]
+    fn sisi_belakang_npwp_tidak_diurai() {
+        let d = urai(&[
+            t("www.pajak.go.id", 0.0, 0.0),
+            t(
+                "NPWP dicantumkan dalam hal yang terkait dengan dokumen perpajakan",
+                200.0,
+                300.0,
+            ),
+            t("KEMENTERIAN KEUANGAN", 0.0, 330.0),
+            t(
+                "Seluruh layanan perpajakan tidak dipungut biaya.",
+                200.0,
+                360.0,
+            ),
+            t("DIREKTORAT JENDERAL PAJAK", 0.0, 390.0),
+        ]);
+        assert_eq!(d.jenis, Jenis::Lain);
+        assert!(d.field.is_empty());
+    }
 }

@@ -294,6 +294,57 @@ fn npwp() {
 }
 
 #[test]
+fn npwp_terbitan_baru() {
+    let alamat = "JL. CIHAMPELAS NO. 160B RT. 003 RW. 5 CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT";
+    uji(
+        "npwp-perorangan",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "09.254.294.3-407.000"),
+            ("Nama", "SITI RAHAYU WULANDARI"),
+            ("NIK", "(tidak ada)"),
+            ("Alamat", alamat),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", "3273015508900003"),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+    uji(
+        "npwp-badan",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "01.234.567.8-407.000"),
+            ("Nama", "PT. SINAR CONTOH ABADI"),
+            ("NIK", "(tidak ada)"),
+            ("Alamat", alamat),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", "0012345678407000"),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+}
+
+#[test]
+fn npwp_terbitan_baru_tanpa_nomor_16_digit() {
+    uji(
+        "npwp-tanpa16",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "01.234.567.8-407.000"),
+            ("Nama", "PT. SINAR CONTOH ABADI"),
+            ("NIK", "(tidak ada)"),
+            (
+                "Alamat",
+                "JL. CIHAMPELAS NO. 160B RT. 003 RW. 5 CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT",
+            ),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", ""),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+}
+
+#[test]
 fn bpjs() {
     uji(
         "bpjs",
