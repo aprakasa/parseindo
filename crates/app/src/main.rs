@@ -1,6 +1,7 @@
 // Tanpa jendela konsol di versi rilis.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod buku;
 mod gambar;
 mod ingatan;
 mod menu;
@@ -9,13 +10,14 @@ mod salin;
 mod tema;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::base::StyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
@@ -24,7 +26,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use parseindo_ocr::dokumen::{Dokumen, Field, Jenis};
+use parseindo_ocr::dokumen::{Dokumen, Field, Jenis, gabung_bpkb};
 use parseindo_ocr::sumber::{self, Sumber};
 
 use gambar::Gambar;
@@ -37,8 +39,21 @@ use tema::{Tema, warna_peringatan};
 struct Isian {
     nama: &'static str,
     input: Entity<InputState>,
+    /// Sebelum diubah pengguna.
+    awal: SharedString,
     catatan: Option<&'static str>,
     perlu_dicek: bool,
+}
+
+fn field_dari(isian: &[Isian], cx: &App) -> Vec<Field> {
+    isian
+        .iter()
+        .map(|f| Field {
+            nama: f.nama,
+            nilai: f.input.read(cx).value().to_string(),
+            catatan: f.catatan,
+        })
+        .collect()
 }
 
 enum Status {
@@ -72,6 +87,10 @@ struct Berkas {
     /// Pekerjaan yang belum dimulai.
     tugas: Option<Tugas>,
     status: Status,
+    /// Sama untuk foto-foto dari satu BPKB.
+    buku: Option<usize>,
+    /// Pernah dipisahkan pengguna, jadi jangan digabung sendiri lagi.
+    dipisah: bool,
 }
 
 /// Bagian lebar jendela untuk daftar berkas dan gambar.
@@ -94,15 +113,25 @@ impl Berkas {
         })
     }
 
-    fn perlu_dicek(&self) -> bool {
-        let gambar_buruk = matches!(
-            self.status,
+    fn bpkb(&self) -> Option<&[Isian]> {
+        match &self.status {
             Status::Selesai {
-                peringatan: Some(_),
+                jenis: Jenis::Bpkb,
+                isian,
                 ..
-            }
-        );
-        gambar_buruk || !self.isian_perlu_dicek().is_empty()
+            } => Some(isian),
+            _ => None,
+        }
+    }
+
+    /// Folder, nama buku, dan nomor halaman, bila nama fotonya menunjukkan itu.
+    fn halaman_bpkb(&self) -> Option<(&Path, String, u32)> {
+        let Some(Gambar::Foto(path)) = &self.gambar else {
+            return None;
+        };
+        self.bpkb()?;
+        let (nama, halaman) = buku::nama_halaman(&self.nama)?;
+        Some((path.parent()?, nama, halaman))
     }
 
     /// Nama isian yang kosong atau diragukan.
@@ -134,21 +163,11 @@ impl Berkas {
         else {
             return None;
         };
-        let field = |isian: &Vec<Isian>| -> Vec<Field> {
-            isian
-                .iter()
-                .map(|f| Field {
-                    nama: f.nama,
-                    nilai: f.input.read(cx).value().to_string(),
-                    catatan: f.catatan,
-                })
-                .collect()
-        };
         Some(Hasil {
             dokumen: Dokumen {
                 jenis: *jenis,
-                field: field(isian),
-                anggota: anggota.iter().map(field).collect(),
+                field: field_dari(isian, cx),
+                anggota: anggota.iter().map(|a| field_dari(a, cx)).collect(),
             },
             teks: teks.to_string(),
             peringatan: *peringatan,
@@ -246,6 +265,8 @@ impl Aplikasi {
                     )
                 },
                 tugas,
+                buku: None,
+                dipisah: false,
             };
             self.berkas.push(berkas);
         }
@@ -353,6 +374,8 @@ impl Aplikasi {
                 gambar: None,
                 tugas: Some(Tugas::Baca(sumber)),
                 status: Status::Antre,
+                buku: None,
+                dipisah: false,
             })
             .collect();
         self.berkas.splice(i..=i, baru);
@@ -402,8 +425,196 @@ impl Aplikasi {
                 self.isi(i, Ok(hasil), window, cx);
             }
         }
+        self.kelompokkan(cx);
     }
 
+    /// Letak semua foto dari buku yang sama, termasuk `i` sendiri.
+    fn sebuku(&self, i: usize) -> Vec<usize> {
+        match self.berkas[i].buku {
+            None => vec![i],
+            buku => (0..self.berkas.len())
+                .filter(|&j| self.berkas[j].buku == buku)
+                .collect(),
+        }
+    }
+
+    /// Menggabungkan foto BPKB yang namanya hanya berbeda nomor halaman.
+    fn kelompokkan(&mut self, cx: &mut Context<Self>) {
+        let nomor = |app: &Self, i: usize| app.berkas[i].halaman_bpkb().map(|(_, _, n)| n);
+        let cocok = |app: &Self, i: usize, j: usize| {
+            let (a, b) = (&app.berkas[i], &app.berkas[j]);
+            if a.dipisah || b.dipisah || (a.buku.is_some() && a.buku == b.buku) {
+                return false;
+            }
+            let (Some(x), Some(y)) = (a.halaman_bpkb(), b.halaman_bpkb()) else {
+                return false;
+            };
+            (x.0, &x.1) == (y.0, &y.1)
+                && app.sebuku(i).into_iter().all(|m| {
+                    app.sebuku(j).into_iter().all(|n| {
+                        let field =
+                            |i: usize| app.berkas[i].bpkb().map(|isian| field_dari(isian, cx));
+                        nomor(app, m) != nomor(app, n)
+                            && matches!((field(m), field(n)),
+                                (Some(a), Some(b)) if !buku::bertentangan(&a, &b))
+                    })
+                })
+        };
+        loop {
+            let n = self.berkas.len();
+            let pasangan = (0..n)
+                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                .find(|&(i, j)| cocok(self, i, j));
+            let Some((i, j)) = pasangan else {
+                break;
+            };
+            self.satukan(i, j);
+        }
+        cx.notify();
+    }
+
+    /// Menjadikan buku berkas `i` dan `j` satu, dan menaruh semua fotonya berurutan.
+    fn satukan(&mut self, i: usize, j: usize) {
+        let mut letak = self.sebuku(i);
+        letak.extend(
+            self.sebuku(j)
+                .into_iter()
+                .filter(|n| !letak.contains(n))
+                .collect::<Vec<_>>(),
+        );
+        let halaman: Option<Vec<u32>> = letak
+            .iter()
+            .map(|&n| self.berkas[n].halaman_bpkb().map(|(_, _, n)| n))
+            .collect();
+        let mut id: Vec<usize> = letak.iter().map(|&n| self.berkas[n].id).collect();
+        if let Some(halaman) = halaman {
+            let mut urut: Vec<(u32, usize)> = halaman.into_iter().zip(id).collect();
+            urut.sort_by_key(|(n, _)| *n);
+            id = urut.into_iter().map(|(_, id)| id).collect();
+        }
+        let buku = self.id_baru();
+        let awal = letak.into_iter().min().unwrap_or(0);
+        self.pindahkan(&id, awal);
+        for b in self.berkas.iter_mut().filter(|b| id.contains(&b.id)) {
+            b.buku = Some(buku);
+        }
+    }
+
+    /// Menaruh berkas dengan urutan `id` mulai dari baris `awal`. Pilihan mengikuti
+    /// berkasnya.
+    fn pindahkan(&mut self, id: &[usize], awal: usize) {
+        let dilihat = self.berkas.get(self.terpilih).map(|b| b.id);
+        let (mut pindah, mut sisa): (Vec<_>, Vec<_>) = std::mem::take(&mut self.berkas)
+            .into_iter()
+            .partition(|b| id.contains(&b.id));
+        pindah.sort_by_key(|b| id.iter().position(|i| *i == b.id));
+        let awal = awal.min(sisa.len());
+        sisa.splice(awal..awal, pindah);
+        self.berkas = sisa;
+        if let Some(i) = self.berkas.iter().position(|b| Some(b.id) == dilihat) {
+            self.terpilih = i;
+        }
+    }
+
+    /// Digabung sendiri oleh pengguna.
+    fn gabungkan(&mut self, id: usize, id_lain: usize, cx: &mut Context<Self>) {
+        let letak = |id| self.berkas.iter().position(|b| b.id == id);
+        let (Some(i), Some(j)) = (letak(id), letak(id_lain)) else {
+            return;
+        };
+        if self.berkas[i].bpkb().is_none() || self.berkas[j].bpkb().is_none() {
+            return;
+        }
+        self.satukan(i, j);
+        for n in self.sebuku(self.berkas.iter().position(|b| b.id == id).unwrap_or(i)) {
+            self.berkas[n].dipisah = false;
+        }
+        cx.notify();
+    }
+
+    /// Mengeluarkan satu foto dari bukunya.
+    fn pisahkan(&mut self, id: usize, cx: &mut Context<Self>) {
+        let Some(i) = self.berkas.iter().position(|b| b.id == id) else {
+            return;
+        };
+        let sebuku = self.sebuku(i);
+        self.berkas[i].buku = None;
+        self.berkas[i].dipisah = true;
+        // Tepat di bawah sisa bukunya.
+        self.pindahkan(&[id], sebuku.last().copied().unwrap_or(i));
+        cx.notify();
+    }
+
+    /// Isian yang ditampilkan untuk berkas `i`, beserta letak berkas asalnya. Untuk BPKB
+    /// yang digabung, tiap isian memakai kotak milik salah satu halamannya, jadi
+    /// perubahan pengguna tetap ada walau halamannya ditambah atau dipisahkan.
+    fn isian(&self, i: usize, cx: &App) -> Vec<(usize, Isian)> {
+        let Status::Selesai { isian, .. } = &self.berkas[i].status else {
+            return vec![];
+        };
+        let sebuku = self.sebuku(i);
+        let halaman: Vec<&[Isian]> = sebuku
+            .iter()
+            .filter_map(|&n| self.berkas[n].bpkb())
+            .collect();
+        if sebuku.len() < 2 || halaman.len() != sebuku.len() {
+            return isian.iter().map(|f| (i, f.clone())).collect();
+        }
+        // Halamannya dipilih dari hasil baca awal. Kalau dari isi sekarang, kotaknya bisa
+        // berganti saat pengguna mengosongkannya untuk mengetik ulang.
+        let kosong = |nama: &str| {
+            let mut sama = halaman.iter().flat_map(|h| *h).filter(|f| f.nama == nama);
+            sama.all(|f| f.awal.is_empty())
+        };
+        let field: Vec<Vec<Field>> = halaman
+            .iter()
+            .map(|h| {
+                let mut field = field_dari(h, cx);
+                for (f, isian) in field.iter_mut().zip(*h) {
+                    if !kosong(f.nama) {
+                        f.nilai = isian.awal.to_string();
+                    }
+                }
+                field
+            })
+            .collect();
+        gabung_bpkb(&field)
+            .into_iter()
+            .filter_map(|(n, f)| {
+                let asal = halaman[n].iter().find(|a| a.nama == f.nama)?;
+                let isian = Isian {
+                    catatan: f.catatan,
+                    perlu_dicek: f.perlu_dicek(),
+                    ..asal.clone()
+                };
+                Some((sebuku[n], isian))
+            })
+            .collect()
+    }
+
+    /// Nama isian berkas `i` yang harus dicek. Di BPKB yang digabung, tiap isian hanya
+    /// dihitung di halaman asalnya.
+    fn isian_perlu_dicek(&self, i: usize, cx: &App) -> Vec<String> {
+        if self.sebuku(i).len() < 2 {
+            return self.berkas[i].isian_perlu_dicek();
+        }
+        self.isian(i, cx)
+            .into_iter()
+            .filter(|(n, f)| *n == i && f.perlu_dicek)
+            .map(|(_, f)| f.nama.to_owned())
+            .collect()
+    }
+
+    fn perlu_dicek(&self, i: usize, cx: &App) -> bool {
+        let gambar_buruk = matches!(
+            self.berkas[i].status,
+            Status::Selesai {
+                peringatan: Some(_),
+                ..
+            }
+        );
+        gambar_buruk || !self.isian_perlu_dicek(i, cx).is_empty()
+    }
     fn isi(
         &mut self,
         i: usize,
@@ -419,6 +630,7 @@ impl Aplikasi {
                     nama: f.nama,
                     perlu_dicek: f.perlu_dicek(),
                     catatan: f.catatan,
+                    awal: f.nilai.clone().into(),
                     input: cx.new(|cx| InputState::new(window, cx).default_value(f.nilai)),
                 })
                 .collect()
@@ -617,8 +829,11 @@ impl Aplikasi {
 
     /// Jumlah berkas yang dimasukkan dan keadaannya, misalnya
     /// "3 berkas (5 halaman) · 1 diproses · 2 perlu dicek".
-    fn ringkasan(&self) -> String {
+    fn ringkasan(&self, cx: &App) -> String {
         let hitung = |f: &dyn Fn(&Berkas) -> bool| self.berkas.iter().filter(|b| f(b)).count();
+        let perlu_dicek = (0..self.berkas.len())
+            .filter(|&i| self.perlu_dicek(i, cx))
+            .count();
         let asal: HashSet<usize> = self.berkas.iter().map(|b| b.asal).collect();
         let mut bagian = vec![if asal.len() == self.berkas.len() {
             format!("{} berkas", asal.len())
@@ -627,7 +842,7 @@ impl Aplikasi {
         }];
         for (jumlah, keterangan) in [
             (hitung(&|b| matches!(b.status, Status::Antre)), "diproses"),
-            (hitung(&Berkas::perlu_dicek), "perlu dicek"),
+            (perlu_dicek, "perlu dicek"),
             (hitung(&|b| matches!(b.status, Status::Gagal(_))), "gagal"),
         ] {
             if jumlah > 0 {
@@ -656,7 +871,7 @@ impl Aplikasi {
                             .truncate()
                             .text_sm()
                             .font_semibold()
-                            .child(self.ringkasan()),
+                            .child(self.ringkasan(cx)),
                     )
                     .child(
                         Button::new("bersihkan")
@@ -686,6 +901,7 @@ impl Aplikasi {
             .children(self.berkas.iter().enumerate().map(|(i, b)| {
                 // Label pendek di daftar, dan penjelasannya saat kursor di atasnya.
                 let redup = cx.theme().muted_foreground;
+                let letak_di_buku = self.letak_di_buku(i);
                 let (label, warna, penjelasan): (SharedString, Hsla, Option<SharedString>) =
                     match &b.status {
                         Status::Antre => ("memproses".into(), redup, None),
@@ -702,9 +918,13 @@ impl Aplikasi {
                             Some((*pesan).into()),
                         ),
                         Status::Selesai { jenis, .. } => {
-                            let dicek = b.isian_perlu_dicek();
+                            let dicek = self.isian_perlu_dicek(i, cx);
                             if dicek.is_empty() {
-                                (jenis.nama().into(), redup, None)
+                                let label = match letak_di_buku {
+                                    Some((n, dari)) => format!("BPKB {n}/{dari}").into(),
+                                    None => jenis.nama().into(),
+                                };
+                                (label, redup, None)
                             } else {
                                 (
                                     format!("{} perlu dicek", dicek.len()).into(),
@@ -739,7 +959,14 @@ impl Aplikasi {
                             .text_color(cx.theme().muted_foreground)
                             .child(format!("{}.", i + 1)),
                     )
-                    .child(div().flex_1().min_w_0().truncate().child(b.nama.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .when(letak_di_buku.is_some_and(|(n, _)| n > 1), |s| s.pl_3())
+                            .child(b.nama.clone()),
+                    )
                     .child(
                         div()
                             .id(("label", b.id))
@@ -766,6 +993,85 @@ impl Aplikasi {
                             }))
                     })
             }))
+    }
+
+    /// Halaman keberapa dari berapa, bila fotonya bagian dari BPKB yang digabung.
+    fn letak_di_buku(&self, i: usize) -> Option<(usize, usize)> {
+        let sebuku = self.sebuku(i);
+        let n = sebuku.iter().position(|&j| j == i)? + 1;
+        (sebuku.len() > 1).then_some((n, sebuku.len()))
+    }
+
+    /// Keterangan halaman BPKB, dengan tombol untuk menggabungkan dan memisahkan.
+    fn bilah_bpkb(&self, i: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let id = self.berkas[i].id;
+        let sebuku = self.sebuku(i);
+        // Satu pilihan untuk tiap buku lain.
+        let mut lain: Vec<(usize, SharedString)> = vec![];
+        for (n, b) in self.berkas.iter().enumerate() {
+            let halaman = self.sebuku(n);
+            if b.bpkb().is_none() || sebuku.contains(&n) || halaman[0] != n {
+                continue;
+            }
+            let nama = match halaman.len() {
+                1 => format!("{}. {}", n + 1, b.nama),
+                jumlah => format!("{}. {} ({jumlah} halaman)", n + 1, b.nama),
+            };
+            lain.push((b.id, nama.into()));
+        }
+        let keterangan = match self.letak_di_buku(i) {
+            Some((n, dari)) => {
+                format!("Halaman {n} dari {dari}. Isian di bawah gabungan semuanya.")
+            }
+            None if lain.is_empty() => {
+                "Baru satu halaman. Tambahkan foto halaman lainnya untuk melengkapi isian.".into()
+            }
+            None => "Baru satu halaman. Gabungkan dengan halaman lain dari buku yang sama.".into(),
+        };
+        let app = cx.entity();
+        h_flex()
+            .flex_none()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .text_sm()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(keterangan),
+            )
+            .when(sebuku.len() > 1, |s| {
+                s.child(
+                    Button::new(("pisahkan", id))
+                        .ghost()
+                        .small()
+                        .label("Pisahkan")
+                        .tooltip("Keluarkan halaman ini dari gabungan")
+                        .on_click(cx.listener(move |app, _, _, cx| app.pisahkan(id, cx))),
+                )
+            })
+            .when(!lain.is_empty(), |s| {
+                s.child(
+                    Button::new(("gabungkan", id))
+                        .small()
+                        .label("Gabungkan")
+                        .dropdown_menu(move |menu, _, _| {
+                            lain.iter()
+                                .fold(menu.max_w(px(360.)), |menu, (id_lain, nama)| {
+                                    let (app, id_lain) = (app.clone(), *id_lain);
+                                    menu.item(PopupMenuItem::new(nama.clone()).on_click(
+                                        move |_, _, cx| {
+                                            app.update(cx, |app, cx| app.gabungkan(id, id_lain, cx))
+                                        },
+                                    ))
+                                })
+                        }),
+                )
+            })
     }
 
     fn perbesar(&mut self, kali: f32, cx: &mut Context<Self>) {
@@ -842,7 +1148,8 @@ impl Aplikasi {
             )
     }
 
-    fn panel_hasil(&self, berkas: &Berkas, cx: &mut Context<Self>) -> AnyElement {
+    fn panel_hasil(&self, letak: usize, cx: &mut Context<Self>) -> AnyElement {
+        let berkas = &self.berkas[letak];
         match &berkas.status {
             Status::Antre => v_flex()
                 .size_full()
@@ -865,11 +1172,12 @@ impl Aplikasi {
                 .into_any_element(),
             Status::Selesai {
                 jenis,
-                isian,
                 anggota,
                 teks,
                 peringatan,
+                ..
             } => {
+                let isian: Vec<Isian> = self.isian(letak, cx).into_iter().map(|(_, f)| f).collect();
                 let mentah = self.tampil_teks || isian.is_empty();
                 let semua = (isian.clone(), anggota.clone());
                 let semua_excel = semua.clone();
@@ -976,6 +1284,9 @@ impl Aplikasi {
                 v_flex()
                     .size_full()
                     .child(bilah)
+                    .when(*jenis == Jenis::Bpkb, |s| {
+                        s.child(self.bilah_bpkb(letak, cx))
+                    })
                     .when_some(*peringatan, |s, pesan| {
                         s.child(
                             h_flex()
@@ -1112,7 +1423,7 @@ impl Render for Aplikasi {
                         .flex_1()
                         .min_w_0()
                         .min_h_0()
-                        .child(self.panel_hasil(b, cx)),
+                        .child(self.panel_hasil(self.terpilih, cx)),
                 )
                 .into_any_element(),
         };
@@ -1297,6 +1608,33 @@ mod tes_antrean {
             })
         }
 
+        /// Seperti `baca`, untuk berkas tertentu.
+        fn baca_hasil(&mut self, nama: &str, hasil: Hasil) {
+            self.ubah(|app, window, cx| {
+                let berkas = app.berkas.iter_mut().find(|b| b.nama == nama).unwrap();
+                let kerja = berkas.ambil_tugas().unwrap();
+                app.terima(kerja.id, kerja.kunci, Ok(hasil), window, cx);
+            });
+        }
+
+        fn daftar(&mut self) -> Vec<(String, Option<(usize, usize)>)> {
+            self.ubah(|app, _, _| {
+                (0..app.berkas.len())
+                    .map(|i| (app.berkas[i].nama.to_string(), app.letak_di_buku(i)))
+                    .collect()
+            })
+        }
+
+        /// Isian yang ditampilkan untuk berkas ke-`i`.
+        fn isian(&mut self, i: usize) -> Vec<String> {
+            self.ubah(|app, _, cx| {
+                app.isian(i, cx)
+                    .iter()
+                    .map(|(_, f)| f.input.read(cx).value().to_string())
+                    .collect()
+            })
+        }
+
         fn buang(&mut self, i: usize) {
             self.ubah(|app, _, cx| app.buang(app.berkas[i].id, cx));
         }
@@ -1310,6 +1648,148 @@ mod tes_antrean {
                     .collect()
             })
         }
+    }
+
+    /// Halaman BPKB: isian yang tidak disebut dianggap tidak ikut terfoto.
+    fn bpkb(isi: &[(&str, &str)]) -> Hasil {
+        let field = ["Nomor Polisi", "Merk", "Nomor Rangka", "Nomor BPKB"].map(|nama| {
+            let nilai = isi.iter().find(|(n, _)| *n == nama).map(|(_, v)| *v);
+            Field {
+                nama,
+                nilai: nilai.unwrap_or_default().into(),
+                catatan: nilai
+                    .is_none()
+                    .then_some("tidak ada di halaman yang difoto"),
+            }
+        });
+        let mut hasil = hasil("");
+        hasil.dokumen.jenis = Jenis::Bpkb;
+        hasil.dokumen.field = field.into();
+        hasil
+    }
+
+    const DEPAN: &[(&str, &str)] = &[("Nomor Polisi", "D 1846 QZB"), ("Merk", "TOYOTA")];
+    const RANGKA: &str = "MHKM5EA3JJK081562";
+
+    #[gpui_kit::test]
+    fn foto_bpkb_digabung_menurut_nama_file(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("buku", cx);
+        for (n, nama) in [
+            "01_bpkb_budi.bmp",
+            "01_bpkb_sari.bmp",
+            "02_bpkb_budi.bmp",
+            "02_bpkb_sari.bmp",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let path = uji.foto(nama, 4 + n as u32);
+            uji.tambah(&path);
+        }
+        let sari = [("Nomor Polisi", "B 2719 KXR"), ("Merk", "HONDA")];
+        // Antrean mendahulukan berkas yang sedang dilihat, yaitu yang terakhir.
+        uji.baca_hasil("02_bpkb_sari.bmp", bpkb(&[("Nomor BPKB", "P05318846")]));
+        uji.baca_hasil("01_bpkb_budi.bmp", bpkb(DEPAN));
+        uji.baca_hasil("01_bpkb_sari.bmp", bpkb(&sari));
+        uji.baca_hasil("02_bpkb_budi.bmp", bpkb(&[("Nomor Rangka", RANGKA)]));
+        assert_eq!(
+            uji.daftar(),
+            [
+                ("01_bpkb_budi.bmp".to_owned(), Some((1, 2))),
+                ("02_bpkb_budi.bmp".to_owned(), Some((2, 2))),
+                ("01_bpkb_sari.bmp".to_owned(), Some((1, 2))),
+                ("02_bpkb_sari.bmp".to_owned(), Some((2, 2))),
+            ]
+        );
+        for i in [0, 1] {
+            assert_eq!(uji.isian(i), ["D 1846 QZB", "TOYOTA", RANGKA, ""]);
+        }
+        assert_eq!(uji.isian(3), ["B 2719 KXR", "HONDA", "", "P05318846"]);
+        // Yang dilihat tetap foto yang sama, walau letaknya berubah.
+        let dilihat = uji.ubah(|app, _, _| app.berkas[app.terpilih].nama.to_string());
+        assert_eq!(dilihat, "02_bpkb_sari.bmp");
+        // Satu baris Excel untuk satu buku.
+        let excel = uji.ubah(|app, _, cx| {
+            let isian: Vec<_> = app.isian(0, cx).into_iter().map(|(_, f)| f).collect();
+            Aplikasi::salin_excel(&isian, &[], cx)
+        });
+        assert_eq!(excel.lines().count(), 1);
+        for nilai in ["D 1846 QZB", "TOYOTA", RANGKA] {
+            assert_eq!(excel.matches(nilai).count(), 1, "{nilai}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn bpkb_yang_bertentangan_tidak_digabung_sendiri(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("tentang", cx);
+        for (n, nama) in ["01_bpkb_budi.bmp", "02_bpkb_budi.bmp"]
+            .into_iter()
+            .enumerate()
+        {
+            let path = uji.foto(nama, 4 + n as u32);
+            uji.tambah(&path);
+        }
+        uji.baca_hasil("01_bpkb_budi.bmp", bpkb(DEPAN));
+        uji.baca_hasil("02_bpkb_budi.bmp", bpkb(&[("Nomor Polisi", "B 2719 KXR")]));
+        assert!(uji.daftar().iter().all(|(_, letak)| letak.is_none()));
+        // Pengguna tetap boleh menggabungkannya, tetapi bedanya terlihat.
+        uji.ubah(|app, _, cx| app.gabungkan(app.berkas[0].id, app.berkas[1].id, cx));
+        assert!(uji.daftar().iter().all(|(_, letak)| letak.is_some()));
+        assert!(uji.ubah(|app, _, cx| app.perlu_dicek(0, cx)));
+        // Mengosongkan isian untuk mengetik ulang tidak menggantinya dengan nilai dari
+        // halaman lain.
+        let tetap = uji.ubah(|app, window, cx| {
+            let input = app.isian(0, cx)[0].1.input.clone();
+            input.update(cx, |input, cx| input.set_value("", window, cx));
+            app.isian(0, cx)[0].1.input == input
+        });
+        assert!(tetap);
+        assert_eq!(uji.isian(0)[0], "");
+    }
+
+    #[gpui_kit::test]
+    fn suntingan_tetap_ada_saat_bpkb_digabung_dan_dipisah(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("pisah", cx);
+        for (n, nama) in ["depan.bmp", "ktp.bmp", "belakang.bmp"]
+            .into_iter()
+            .enumerate()
+        {
+            let path = uji.foto(nama, 4 + n as u32);
+            uji.tambah(&path);
+        }
+        uji.baca_hasil("belakang.bmp", bpkb(&[("Nomor Rangka", RANGKA)]));
+        uji.baca_hasil("depan.bmp", bpkb(DEPAN));
+        uji.baca_hasil("ktp.bmp", hasil("SITI"));
+        assert!(uji.daftar().iter().all(|(_, letak)| letak.is_none()));
+
+        let [depan, ktp, belakang] = uji.ubah(|app, _, _| [0, 1, 2].map(|i| app.berkas[i].id));
+        // KTP tidak bisa ikut digabung.
+        uji.ubah(|app, _, cx| app.gabungkan(depan, ktp, cx));
+        assert!(uji.daftar().iter().all(|(_, letak)| letak.is_none()));
+
+        uji.ubah(|app, _, cx| app.gabungkan(depan, belakang, cx));
+        assert_eq!(uji.isian(1), ["D 1846 QZB", "TOYOTA", RANGKA, ""]);
+        // Mengubah isian milik halaman lain, dan mengisi yang kosong.
+        for (n, nilai) in [(2, "RANGKA BARU"), (3, "N08152647")] {
+            uji.ubah(|app, window, cx| {
+                let input = app.isian(0, cx)[n].1.input.clone();
+                input.update(cx, |input, cx| input.set_value(nilai, window, cx));
+            });
+        }
+        let lengkap = ["D 1846 QZB", "TOYOTA", "RANGKA BARU", "N08152647"];
+        assert_eq!(uji.isian(0), lengkap);
+
+        uji.ubah(|app, _, cx| app.pisahkan(belakang, cx));
+        let nama: Vec<String> = uji.daftar().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(nama, ["depan.bmp", "belakang.bmp", "ktp.bmp"]);
+        assert_eq!(uji.isian(1)[2], "RANGKA BARU");
+        uji.ubah(|app, _, cx| app.gabungkan(belakang, depan, cx));
+        assert_eq!(uji.isian(0), lengkap);
+
+        // Membuang satu halaman menyisakan halaman lainnya.
+        uji.ubah(|app, _, cx| app.buang(belakang, cx));
+        assert_eq!(uji.isian(0)[0], "D 1846 QZB");
+        assert_eq!(uji.daftar()[0].1, None);
     }
 
     #[gpui_kit::test]
@@ -1373,7 +1853,7 @@ mod tes_antrean {
         assert!(uji.nilai().is_empty());
         uji.tambah(&foto);
         assert_eq!(uji.nilai(), [isi("BUDI")]);
-        assert!(uji.ubah(|app, _, _| app.berkas[0].perlu_dicek()));
+        assert!(uji.ubah(|app, _, cx| app.perlu_dicek(0, cx)));
         assert!(!uji.baca("dibaca ulang"));
     }
 

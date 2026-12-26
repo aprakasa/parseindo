@@ -28,6 +28,18 @@ Dokumen lain tetap dibaca dan ditampilkan sebagai teks per baris.
 
 Format masukan: JPG, PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
 
+### BPKB dengan beberapa foto
+
+Foto-foto dari satu BPKB bisa digabung menjadi satu hasil dan satu baris Excel:
+
+- Otomatis, bila nama filenya memuat nama yang sama dan hanya berbeda nomor halaman, misalnya
+  `01_bpkb_budi.jpg` dan `02_bpkb_budi.jpg`.
+- Dengan tombol **Gabungkan**, untuk nama file lain seperti foto dari WhatsApp. Tombol
+  **Pisahkan** mengeluarkan satu foto dari gabungannya.
+
+Foto dengan nomor polisi, rangka, mesin, BPKB, atau faktur yang berbeda tidak digabung sendiri.
+Bila tetap Anda gabungkan, isian yang berbeda ditandai.
+
 ## Memasang
 
 Unduh paket untuk sistem Anda dari [situsnya](https://aprakasa.github.io/parseindo/#unduh)
@@ -72,9 +84,10 @@ meragukan ditandai "Perlu dicek", tetapi salah baca pada nama dan alamat tidak s
 ketahuan. **Cocokkan selalu dengan gambarnya sebelum dipakai.**
 
 - Parser KK dan paspor baru diuji dengan masing-masing satu dokumen asli terbitan lama.
-- Parser NPWP terbitan baru diuji dengan tiga dokumen asli, dan BPJS dengan satu. NPWP lama,
-  akta, STNK, dan BPKB sejauh ini baru diuji dengan dokumen fiktif. Laporan dari dokumen
-  asli sangat membantu (lihat [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
+- Parser NPWP terbitan baru diuji dengan tiga dokumen asli, STNK dengan dua, BPJS dan akta
+  dengan satu, dan BPKB dengan foto dari dua buku. Halaman pemilik BPKB dan NPWP lama sejauh
+  ini baru diuji dengan dokumen fiktif. Laporan dari dokumen asli sangat membantu (lihat
+  [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
 - Angka Romawi di alamat kadang salah baca ("III" menjadi "II").
 - Tulisan tangan dan foto HEIC belum didukung.
 
