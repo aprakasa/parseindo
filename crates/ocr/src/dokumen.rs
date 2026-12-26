@@ -512,6 +512,14 @@ fn angka_dari(c: char) -> Option<char> {
 
 /// Deretan angka sepanjang `panjang`, dan apakah ada huruf yang dikoreksi.
 fn cari_nomor(teks: &str, panjang: std::ops::RangeInclusive<usize>) -> Option<(String, bool)> {
+    cari_nomor_rinci(teks, panjang).map(|(nomor, koreksi)| (nomor, !koreksi.is_empty()))
+}
+
+/// Seperti `cari_nomor`, tetapi dengan posisi tiap huruf yang dikoreksi.
+fn cari_nomor_rinci(
+    teks: &str,
+    panjang: std::ops::RangeInclusive<usize>,
+) -> Option<(String, Vec<usize>)> {
     let isi: String = teks
         .rsplit(':')
         .next()?
@@ -521,8 +529,11 @@ fn cari_nomor(teks: &str, panjang: std::ops::RangeInclusive<usize>) -> Option<(S
     let asli = isi.chars().filter(char::is_ascii_digit).count();
     let nomor: String = isi.chars().map(angka_dari).collect::<Option<_>>()?;
     // Minimal tiga perempatnya memang angka, supaya kata biasa tidak ikut.
-    (panjang.contains(&nomor.len()) && asli * 4 >= nomor.len() * 3)
-        .then(|| (nomor.clone(), nomor != isi))
+    (panjang.contains(&nomor.len()) && asli * 4 >= nomor.len() * 3).then(|| {
+        let koreksi = isi.chars().zip(nomor.chars()).enumerate();
+        let koreksi = koreksi.filter(|(_, (a, b))| a != b).map(|(i, _)| i);
+        (nomor.clone(), koreksi.collect())
+    })
 }
 
 struct Tanggal {
@@ -577,6 +588,8 @@ const KOSONG_WAJAR: &str = "kosong atau tidak terbaca";
 const TIDAK_DITEMUKAN: &str = "tidak ditemukan";
 const RAGU: &str = "keyakinan rendah";
 const DIKOREKSI: &str = "ada huruf yang dikoreksi menjadi angka";
+/// Koreksinya hanya di bagian NIK yang bisa dibuktikan `cek_silang`.
+const LAHIR_DIKOREKSI: &str = "ada huruf di bagian tanggal lahir yang dikoreksi menjadi angka";
 const TAK_DIKENAL: &str = "nilai tidak dikenal";
 
 fn field(nama: &'static str, nilai: Option<Nilai>) -> Field {
@@ -637,6 +650,9 @@ fn field_ttl(nilai: Option<Nilai>) -> [Field; 2] {
     ]
 }
 
+/// Letak tanggal lahir di dalam NIK.
+const LAHIR_DI_NIK: std::ops::Range<usize> = 6..12;
+
 /// Tanggal lahir (DDMMYY) dan jenis kelamin yang tertanam di NIK.
 fn isi_nik(nik: &str) -> Option<(String, bool)> {
     if nik.len() != 16 {
@@ -648,29 +664,37 @@ fn isi_nik(nik: &str) -> Option<(String, bool)> {
     Some((format!("{hari:02}{}", nik.get(8..12)?), perempuan))
 }
 
-/// Mencocokkan NIK dengan tanggal lahir dan jenis kelamin. Bila cocok, koreksi
-/// huruf pada keduanya terbukti benar sehingga catatannya dihapus.
+/// Mencocokkan NIK dengan tanggal lahir dan jenis kelamin. Bila cocok, catatan tanggalnya
+/// dihapus. Catatan NIK hanya dihapus kalau yang diragukan memang bagian tanggal lahirnya:
+/// kode wilayah dan nomor urut tidak punya pembanding, jadi tetap harus diperiksa.
 fn cek_silang(nomor: &mut Field, tanggal: &mut Field, kelamin: &mut Field) {
     let Some((lahir, perempuan)) = isi_nik(&nomor.nilai) else {
         return;
     };
+    let tertulis = match kelamin.nilai.as_str() {
+        // Yang diisi dari NIK tidak bisa dipakai untuk membuktikan NIK.
+        _ if kelamin.catatan.is_some() => None,
+        "PEREMPUAN" | "WANITA" => Some(true),
+        "LAKI-LAKI" | "PRIA" => Some(false),
+        _ => None,
+    };
     let t = &tanggal.nilai;
     if t.len() == 10 {
         if lahir == format!("{}{}{}", &t[..2], &t[3..5], &t[8..]) {
-            nomor.catatan = None;
             tanggal.catatan = None;
+            // Digit pertama tanggal lahir ditambah 4 untuk perempuan, jadi baru terbukti
+            // bila jenis kelaminnya juga cocok.
+            if nomor.catatan == Some(LAHIR_DIKOREKSI) && tertulis == Some(perempuan) {
+                nomor.catatan = None;
+            }
         } else {
             nomor.catatan = Some("tidak cocok dengan tanggal lahir");
             tanggal.catatan = Some("tidak cocok dengan NIK");
         }
     }
-    let tertulis = match kelamin.nilai.as_str() {
-        "PEREMPUAN" | "WANITA" => Some(true),
-        "LAKI-LAKI" | "PRIA" => Some(false),
-        _ => None,
-    };
     if tertulis.is_some_and(|p| p != perempuan) {
         kelamin.catatan = Some("tidak cocok dengan NIK");
+        nomor.catatan = nomor.catatan.or(Some("tidak cocok dengan jenis kelamin"));
     }
 }
 
@@ -680,15 +704,22 @@ fn field_nomor(
     calon: impl IntoIterator<Item = Nilai>,
     panjang: std::ops::RangeInclusive<usize>,
 ) -> Field {
-    let ketemu = calon
-        .into_iter()
-        .find_map(|n| cari_nomor(&n.isi, panjang.clone()).map(|(isi, ubah)| (isi, ubah, n.yakin)));
-    let Some((isi, ubah, yakin)) = ketemu else {
+    let ketemu = calon.into_iter().find_map(|n| {
+        cari_nomor_rinci(&n.isi, panjang.clone()).map(|(isi, koreksi)| (isi, koreksi, n.yakin))
+    });
+    let Some((isi, koreksi, yakin)) = ketemu else {
         return field(nama, None);
     };
+    let hanya_lahir = nama == "NIK" && koreksi.iter().all(|i| LAHIR_DI_NIK.contains(i));
     let mut f = field(nama, Some(Nilai { isi, yakin }));
-    if ubah {
-        f.catatan = Some(DIKOREKSI);
+    if !koreksi.is_empty() {
+        f.catatan = match f.catatan {
+            // Keyakinan rendah bisa berasal dari digit lain, jadi tidak boleh tertutup
+            // catatan yang bisa dihapus `cek_silang`.
+            Some(ragu) if hanya_lahir => Some(ragu),
+            _ if hanya_lahir => Some(LAHIR_DIKOREKSI),
+            _ => Some(DIKOREKSI),
+        };
     }
     f
 }
@@ -1145,6 +1176,47 @@ mod tests {
         let d = urai(&teks);
         let nik = d.field.iter().find(|f| f.nama == "NIK").unwrap();
         assert_eq!(nik.catatan, Some("tidak cocok dengan tanggal lahir"));
+    }
+
+    /// NIK pada KTP contoh yang terbaca sebagai `isi`, dengan jenis kelamin `kelamin`.
+    fn nik_terbaca(isi: &str, keyakinan: f32, kelamin: &str) -> Field {
+        let mut teks = ktp();
+        teks[2] = t(isi, 200.0, 69.0);
+        teks[2].keyakinan = keyakinan;
+        teks.iter_mut().find(|k| k.isi == "PEREMPUAN").unwrap().isi = kelamin.into();
+        let d = urai(&teks);
+        d.field.into_iter().find(|f| f.nama == "NIK").unwrap()
+    }
+
+    #[test]
+    fn tanggal_lahir_tidak_membuktikan_seluruh_nik() {
+        for (isi, keyakinan, catatan) in [
+            ("3273015508900003", 0.99, None),
+            // Tanggal lahirnya cocok, tetapi keyakinan rendah bisa berasal dari digit lain.
+            ("3273015508900008", 0.4, Some(RAGU)),
+            ("9973015508900003", 0.4, Some(RAGU)),
+            // Koreksi di nomor urut dan kode wilayah.
+            ("327301550890000S", 0.99, Some(DIKOREKSI)),
+            ("32730I5508900003", 0.99, Some(DIKOREKSI)),
+            ("32730155O890000S", 0.99, Some(DIKOREKSI)),
+            // Koreksi di digit tanggal lahir terbukti benar, kecuali bila yakinnya rendah.
+            ("32730155O8900003", 0.99, None),
+            ("327301S508900003", 0.99, None),
+            ("32730155O8900003", 0.4, Some(RAGU)),
+        ] {
+            let nik = nik_terbaca(isi, keyakinan, "PEREMPUAN");
+            assert_eq!(nik.catatan, catatan, "{isi} {keyakinan}");
+        }
+    }
+
+    /// Digit ketujuh memuat jenis kelamin, jadi tanggal lahir saja tidak membuktikannya.
+    #[test]
+    fn nik_beda_kelamin_ditandai() {
+        let nik = nik_terbaca("3273011508900003", 0.99, "PEREMPUAN");
+        assert_eq!(nik.catatan, Some("tidak cocok dengan jenis kelamin"));
+        // Jenis kelamin tidak terbaca, sehingga "S" belum tentu 5.
+        let nik = nik_terbaca("327301S508900003", 0.99, "XQXQ");
+        assert!(nik.perlu_dicek());
     }
 
     #[test]
