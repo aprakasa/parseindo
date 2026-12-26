@@ -2,8 +2,8 @@
 
 use image::RgbImage;
 
-use crate::Teks;
 use crate::dokumen::paspor_sah;
+use crate::{Teks, keyakinan};
 
 // Dipilih dari 121 gambar fiktif: 17 dari 22 yang nilainya terbaca benar di bawah 90%
 // tertangkap, dan tidak satu pun sampel wajar (kabur paling tinggi 0,12) ikut ditandai.
@@ -43,13 +43,9 @@ impl Mutu {
             return None;
         }
         kabur.sort_by(f32::total_cmp);
-        let (jumlah, bobot) = teks.iter().fold((0.0, 0.0), |(j, b), t| {
-            let n = t.isi.chars().count() as f32;
-            (j + t.keyakinan * n, b + n)
-        });
         Some(Self {
             kabur: kabur[kabur.len() / 2],
-            keyakinan: jumlah / bobot.max(1.0),
+            keyakinan: keyakinan(teks),
         })
     }
 }
