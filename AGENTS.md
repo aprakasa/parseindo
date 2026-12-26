@@ -30,7 +30,7 @@ cargo clippy --locked --release --all-targets -- -D warnings
 cargo test --locked --release
 ```
 
-Selalu pakai `--release`; OCR terlalu lambat tanpanya. Tes `sampel` butuh sekitar dua menit,
+Selalu pakai `--release`; OCR terlalu lambat tanpanya. Tes `sampel` butuh sekitar lima menit,
 dan **dilewati tanpa gagal** bila `models/` atau `sampel/fiktif` tidak ada, jadi pastikan
 keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus ada di `PATH`.
 
@@ -39,11 +39,16 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 | Tempat | Isi |
 |---|---|
 | `crates/ocr` | Pustaka: membuka file (`sumber.rs`), OCR (`lib.rs`), mengurai dokumen (`dokumen.rs`, `dokumen/`), menilai mutu gambar (`mutu.rs`) |
-| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), foto-foto dari satu BPKB (`buku.rs`), menu macOS (`menu.rs`), salinan ke Excel (`salin.rs`) |
+| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), OCR di latar belakang (`mesin.rs`), tema terang dan gelap (`tema.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), foto-foto dari satu BPKB (`buku.rs`), menu macOS (`menu.rs`), salinan ke Excel (`salin.rs`) |
 | `scripts` | Mengunduh model, membuat paket, sampel, ikon, dan situs |
 | `situs` | Situs GitHub Pages, tanpa framework dan tanpa sumber dari luar |
 
-Cara menambah jenis dokumen ada di [CONTRIBUTING.md](CONTRIBUTING.md).
+Cara menambah jenis dokumen ada di [CONTRIBUTING.md](CONTRIBUTING.md). Sampel fiktif baru ditaruh
+di akhir daftar dalam `buat-sampel.py`, karena benih acaknya mengikuti urutan. Susunannya meniru
+dokumen asli; lulus tes fiktif saja belum membuktikan dokumen aslinya terbaca.
+
+Halaman-halaman BPKB hampir tidak punya nomor yang sama. Karena itu fotonya digabung menurut nama
+file, dan isinya hanya dipakai untuk menolak supaya data dua kendaraan tidak tercampur.
 
 ## Aturan keamanan
 
