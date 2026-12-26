@@ -21,6 +21,7 @@
 *.[pP][dD][fF]
 !/docs/*.png
 !/packaging/*.png
+!/situs/pratinjau.jpg
 !/crates/ocr/tests/data/*.pdf
 
 # Python, untuk scripts/buat-sampel.py dan scripts/buat-ikon.py
