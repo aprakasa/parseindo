@@ -229,6 +229,65 @@ def kk():
     harapan += [sel for baris in atas + bawah for sel in baris[1:] if sel != "-"]
     return img, harapan
 
+
+def kk_dua_baris():
+    """KK dengan sel yang isinya terlipat, judul dua baris, dan baris nomor kolom."""
+    img = Image.new("RGB", (2600, 1840), (247, 248, 243))
+    d = Gambar(img)
+    f, fb, fk = font("arial.ttf", 19), font("arialbd.ttf", 19), font("arial.ttf", 23)
+    d.text((1300, 32), "KARTU KELUARGA", font=font("arialbd.ttf", 52), fill="black", anchor="ma")
+    d.text((1300, 98), "No. 9901010703190012", font=font("arialbd.ttf", 36), fill="black", anchor="ma")
+    kiri = [("Nama Kepala Keluarga", "MUHAMMAD FAUZAN AL-GHIFARI, S.T."), ("Alamat", "KP. BABAKAN CIKERUH BLOK C2 NO. 17A"),
+            ("RT/RW", "003/014"), ("Desa/Kelurahan", "CIKERUH")]
+    kanan = [("Kecamatan", "JATINANGOR"), ("Kabupaten/Kota", "SUMEDANG"), ("Kode Pos", "45363"),
+             ("Provinsi", "JAWA BARAT")]
+    for sisi, x in ((kiri, 60), (kanan, 1750)):
+        for i, (a, b) in enumerate(sisi):
+            d.text((x, 162 + i * 34), a, font=fk, fill="black")
+            d.text((x + 290, 162 + i * 34), ": " + b, font=fk, fill="black")
+
+    def tabel(y, kolom, judul, isi):
+        nomor = [""] + [f"({i})" for i in range(1, len(judul))]
+        for tinggi, huruf, tengah, baris in [(56, fb, True, judul), (28, f, True, nomor)] + [(52, f, False, b) for b in isi]:
+            for x0, x1, sel in zip(kolom, kolom[1:], baris):
+                d.rectangle([x0, y, x1, y + tinggi], outline=(60, 60, 60))
+                potong = sel.split("\n")
+                for i, teks in enumerate(potong):
+                    v = y + tinggi / 2 + 22 * (i - (len(potong) - 1) / 2)
+                    d.text(((x0 + x1) / 2 if tengah else x0 + 8, v), teks, font=huruf, fill="black", anchor="mm" if tengah else "lm")
+            y += tinggi
+
+    atas = [
+        ["1", "MUHAMMAD FAUZAN AL-GHIFARI, S.T.", "9901011204840003", "LAKI-LAKI", "SUMEDANG", "12-04-1984", "ISLAM", "DIPLOMA IV/STRATA I", "KARYAWAN SWASTA", "O"],
+        ["2", "SITI NUR'AINI PUSPITASARI", "9901015609870001", "PEREMPUAN", "BANDUNG", "16-09-1987", "ISLAM", "STRATA II", "DOSEN", "B"],
+        ["3", "AHMAD ZAKI FAUZAN", "9901010301120002", "LAKI-LAKI", "SUMEDANG", "03-01-2012", "ISLAM", "BELUM TAMAT\nSD/SEDERAJAT", "PELAJAR/MAHASISWA", "O"],
+        ["4", "AISYAH HUMAIRA FAUZAN", "9901014907150001", "PEREMPUAN", "SUMEDANG", "09-07-2015", "ISLAM", "TIDAK/BELUM SEKOLAH", "BELUM/TIDAK BEKERJA", "TIDAK TAHU"],
+        ["5", "SITI KHADIJAH AZ-ZAHRA RAMADHANI\nPUTRI FAUZAN", "9901016105180004", "PEREMPUAN", "KAB. SUMEDANG", "21-05-2018", "ISLAM", "TIDAK/BELUM SEKOLAH", "BELUM/TIDAK BEKERJA", "TIDAK TAHU"],
+        ["6", "HJ. ENOK ROHAETI", "9901014112550002", "PEREMPUAN", "GARUT", "01-12-1955", "ISLAM", "TAMAT SD/SEDERAJAT", "MENGURUS RUMAH\nTANGGA", "A"],
+    ]
+    tabel(320, [60, 110, 560, 790, 940, 1130, 1290, 1390, 1700, 2080, 2300],
+          ["No", "Nama Lengkap", "NIK", "Jenis\nKelamin", "Tempat Lahir", "Tanggal\nLahir", "Agama", "Pendidikan", "Jenis Pekerjaan", "Golongan\nDarah"], atas)
+    ortu = ["MUHAMMAD FAUZAN\nAL-GHIFARI, S.T.", "SITI NUR'AINI\nPUSPITASARI"]
+    bawah = [
+        ["1", "KAWIN TERCATAT", "14-02-2010", "KEPALA KELUARGA", "WNI", "-", "-", "H. DADANG SURYANA", "HJ. ENOK ROHAETI"],
+        ["2", "KAWIN TERCATAT", "14-02-2010", "ISTRI", "WNI", "-", "-", "ASEP SAEPULLOH", "LILIS SURYATI"],
+        ["3", "BELUM KAWIN", "-", "ANAK", "WNI", "-", "-", *ortu],
+        ["4", "BELUM KAWIN", "-", "ANAK", "WNI", "-", "-", *ortu],
+        ["5", "BELUM KAWIN", "-", "ANAK", "WNI", "-", "-", *ortu],
+        ["6", "CERAI MATI", "-", "ORANG TUA", "WNI", "-", "-", "UDIN", "IYAH"],
+    ]
+    tabel(746, [60, 110, 400, 600, 900, 1110, 1290, 1470, 1880, 2300],
+          ["No", "Status Perkawinan", "Tanggal\nPerkawinan", "Status Hubungan\nDalam Keluarga", "Kewarga-\nnegaraan", "No. Paspor", "No. KITAP", "Ayah", "Ibu"], bawah)
+    d.text((60, 1172), "Dikeluarkan Tanggal : 07-03-2024", font=fk, fill="black")
+    d.text((900, 1172), "KEPALA KELUARGA", font=fk, fill="black")
+    d.text((1700, 1172), "KEPALA DINAS KEPENDUDUKAN DAN PENCATATAN SIPIL", font=f, fill="black")
+    d.text((1000, 1322), "MUHAMMAD FAUZAN AL-GHIFARI, S.T.", font=f, fill="black", anchor="ma")
+    d.text((2560, 1824), "CONTOH", font=font("arialbd.ttf", 40), fill=(190, 60, 60), anchor="rs")
+    harapan = ["9901010703190012"] + [b for _, b in kiri + kanan]
+    harapan += [p for baris in atas + bawah for sel in baris[1:] if sel != "-" for p in sel.split("\n")]
+    return img, harapan
+
+
 def akta():
     """Bunyi formulir F-2.20 (Permendagri 109/2019), dengan terjemahan Inggris."""
     b, i, n = "arial.ttf", "ariali.ttf", "arialbd.ttf"
@@ -311,7 +370,8 @@ def main():
     pindaian = []
     for i, (nama, buat) in enumerate([("ktp", ktp), ("sim", sim), ("stnk", stnk), ("kk", kk), ("stnk2", stnk2),
                                  ("bpkb", bpkb), ("npwp", npwp), ("bpjs", bpjs), ("paspor", paspor),
-                                 ("akta", akta), ("akta2", akta2)]):
+                                 ("akta", akta), ("akta2", akta2),
+                                 ("kk-dua-baris", kk_dua_baris)]):
         img, harapan = buat()
         acak = random.Random(100 + i)
         varian = {

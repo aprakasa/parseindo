@@ -1465,6 +1465,252 @@ mod tests {
         cek(&d.anggota[1], &[("Hubungan Keluarga", "")]);
     }
 
+    /// Dua tabel KK fiktif dengan sel terlipat. `geser` adalah letak baris kedua sel
+    /// terhadap jangkarnya: 24 bila isi sel rata atas, dan separuhnya bila di tengah.
+    fn kk_terlipat(rata_atas: bool) -> Vec<Teks> {
+        let lipat = |isi: &str, x: f32, y: f32| -> Vec<Teks> {
+            let baris: Vec<&str> = isi.split('\n').collect();
+            let awal = if rata_atas {
+                0.0
+            } else {
+                -12.0 * (baris.len() - 1) as f32
+            };
+            let isi = baris.iter().enumerate();
+            isi.map(|(i, b)| t(b, x, y + awal + 24.0 * i as f32))
+                .collect()
+        };
+        let tabel = |isi: [[&str; 9]; 3], y: f32| -> Vec<Teks> {
+            let mut teks: Vec<Teks> = (1..9)
+                .map(|i| t(&format!("({i})"), 260.0 * i as f32 + 80.0, y - 42.0))
+                .collect();
+            for (r, b) in isi.iter().enumerate() {
+                for (c, s) in b.iter().enumerate() {
+                    teks.extend(lipat(s, 260.0 * c as f32, y + 60.0 * r as f32));
+                }
+            }
+            teks
+        };
+        let mut teks = vec![
+            t("KARTU KELUARGA", 900.0, 0.0),
+            t("No. 3374050806030011", 900.0, 30.0),
+        ];
+        teks.extend(tabel(
+            [
+                [
+                    "1",
+                    "BAMBANG WICAKSONO\nHADI",
+                    "3374051703750003",
+                    "LAKI-LAKI",
+                    "KENDAL",
+                    "17-03-1975",
+                    "ISLAM",
+                    "DIPLOMA IV/\nSTRATA I",
+                    "KARYAWAN\nSWASTA",
+                ],
+                [
+                    "2",
+                    "SRI LESTARI",
+                    "3374054908790001",
+                    "PEREMPUAN",
+                    "KAB.\nSEMARANG",
+                    "09-08-1979",
+                    "ISLAM",
+                    "SLTA/\nSEDERAJAT",
+                    "GURU",
+                ],
+                [
+                    "3",
+                    "GALIH\nPRASETYO",
+                    "3374050402130004",
+                    "LAKI-LAKI",
+                    "KENDAL",
+                    "04-02-2013",
+                    "ISLAM",
+                    "TAMAT SD",
+                    "PELAJAR/\nMAHASISWA",
+                ],
+            ],
+            200.0,
+        ));
+        teks.extend(tabel(
+            [
+                [
+                    "1",
+                    "KAWIN\nTERCATAT",
+                    "14-05-2003",
+                    "KEPALA\nKELUARGA",
+                    "WNI",
+                    "-",
+                    "-",
+                    "SOEDARMO\nHADI",
+                    "ENDANG\nSULASTRI",
+                ],
+                [
+                    "2",
+                    "KAWIN\nTERCATAT",
+                    "14-05-2003",
+                    "ISTRI",
+                    "WNI",
+                    "-",
+                    "-",
+                    "MULYONO",
+                    "SITI\nMUNAWAROH",
+                ],
+                [
+                    "3",
+                    "BELUM KAWIN",
+                    "-",
+                    "ANAK",
+                    "WNI",
+                    "-",
+                    "-",
+                    "BAMBANG WICAKSONO\nHADI",
+                    "SRI LESTARI",
+                ],
+            ],
+            500.0,
+        ));
+        teks
+    }
+
+    fn catatan(field: &[Field], nama: &str) -> Option<&'static str> {
+        field.iter().find(|f| f.nama == nama).unwrap().catatan
+    }
+
+    #[test]
+    fn kk_sel_terlipat_disatukan() {
+        for rata_atas in [false, true] {
+            let teks = kk_terlipat(rata_atas);
+            // Foto miring: tiap baris turun ke kanan, makin ke bawah makin curam.
+            let miring: Vec<Teks> = teks
+                .iter()
+                .cloned()
+                .map(|mut k| {
+                    k.sudut = k
+                        .sudut
+                        .map(|(x, y)| (x, y + (0.02 + y * 0.00004) * (x - 1000.0)));
+                    k
+                })
+                .collect();
+            for teks in [teks, miring] {
+                let d = urai(&teks);
+                assert_eq!(d.nilai("Nomor KK"), Some("3374050806030011"));
+                assert_eq!(d.anggota.len(), 3);
+                cek(
+                    &d.anggota[0],
+                    &[
+                        ("Nama", "BAMBANG WICAKSONO HADI"),
+                        ("Pendidikan", "DIPLOMA IV/STRATA I"),
+                        ("Pekerjaan", "KARYAWAN SWASTA"),
+                        ("Status Perkawinan", "KAWIN TERCATAT"),
+                        ("Hubungan Keluarga", "KEPALA KELUARGA"),
+                        ("Nama Ayah", "SOEDARMO HADI"),
+                        ("Nama Ibu", "ENDANG SULASTRI"),
+                    ],
+                );
+                cek(
+                    &d.anggota[1],
+                    &[
+                        ("Nama", "SRI LESTARI"),
+                        ("Tempat Lahir", "KAB. SEMARANG"),
+                        ("Pendidikan", "SLTA/SEDERAJAT"),
+                        ("Pekerjaan", "GURU"),
+                        ("Nama Ayah", "MULYONO"),
+                        ("Nama Ibu", "SITI MUNAWAROH"),
+                    ],
+                );
+                cek(
+                    &d.anggota[2],
+                    &[
+                        ("Nama", "GALIH PRASETYO"),
+                        ("Pendidikan", "TAMAT SD"),
+                        ("Pekerjaan", "PELAJAR/MAHASISWA"),
+                        ("Nama Ayah", "BAMBANG WICAKSONO HADI"),
+                        ("Nama Ibu", "SRI LESTARI"),
+                    ],
+                );
+                // Lipatan yang jelas miliknya tidak perlu diperiksa.
+                for f in d.anggota.iter().flatten() {
+                    assert!(!f.perlu_dicek(), "{}: {:?}", f.nama, f.catatan);
+                }
+            }
+        }
+    }
+
+    /// NIK anggota kedua tidak terbaca: isinya tidak boleh terbawa ke anggota lain, dan
+    /// hilangnya harus terlihat.
+    #[test]
+    fn kk_baris_tanpa_nik_ditandai() {
+        let mut teks = kk_terlipat(false);
+        for k in teks.iter_mut().filter(|k| k.isi == "3374054908790001") {
+            k.isi = "33740549".into();
+        }
+        let d = urai(&teks);
+        assert_eq!(d.anggota.len(), 2);
+        cek(
+            &d.anggota[0],
+            &[
+                ("Nama", "BAMBANG WICAKSONO HADI"),
+                ("Pekerjaan", "KARYAWAN SWASTA"),
+                ("Hubungan Keluarga", "KEPALA KELUARGA"),
+            ],
+        );
+        // Baris nomor 2 di tabel bawah milik anggota yang hilang, bukan milik berikutnya.
+        cek(
+            &d.anggota[1],
+            &[
+                ("Nama", "GALIH PRASETYO"),
+                ("Pekerjaan", "PELAJAR/MAHASISWA"),
+                ("Hubungan Keluarga", "ANAK"),
+                ("Nama Ibu", "SRI LESTARI"),
+            ],
+        );
+        let ditandai = |nama| d.anggota.iter().any(|a| catatan(a, nama).is_some());
+        assert!(ditandai("Nama"));
+        assert!(ditandai("Hubungan Keluarga"));
+    }
+
+    /// Teks di sela dua baris yang terlalu jauh dari keduanya.
+    #[test]
+    fn kk_teks_di_sela_baris_ditandai() {
+        let mut teks = kk_terlipat(false);
+        // Baris ketiga kedua tabel turun, sehingga ada celah di atasnya.
+        for k in teks.iter_mut() {
+            let y = k.sudut[0].1;
+            let turun = match y {
+                300.0..400.0 => 60.0,
+                400.0..600.0 => 100.0,
+                600.0.. => 160.0,
+                _ => 0.0,
+            };
+            k.sudut = k.sudut.map(|(x, y)| (x, y + turun));
+        }
+        let bersih = urai(&teks);
+        assert!(bersih.anggota.iter().flatten().all(|f| !f.perlu_dicek()));
+
+        teks.push(t("TERSESAT", 260.0, 315.0));
+        teks.push(t("TERSESAT", 1820.0, 726.0));
+        let d = urai(&teks);
+        assert_eq!(catatan(&d.anggota[0], "Nama"), None);
+        assert!(catatan(&d.anggota[1], "Nama").is_some());
+        assert!(catatan(&d.anggota[2], "Hubungan Keluarga").is_some());
+        for (a, b) in d.anggota.iter().zip(&bersih.anggota) {
+            assert!(a.iter().zip(b).all(|(a, b)| a.nilai == b.nilai));
+        }
+    }
+
+    /// Dua kolom terbaca sebagai satu teks: tidak bisa dipisah dengan yakin.
+    #[test]
+    fn kk_kolom_tersambung_ditandai() {
+        let mut teks = kk_terlipat(false);
+        teks.retain(|k| k.isi != "KARYAWAN");
+        let k = teks.iter_mut().find(|k| k.isi == "DIPLOMA IV/").unwrap();
+        k.isi = "DIPLOMA IV/ KARYAWAN".into();
+        k.sudut[1].0 = 2170.0;
+        k.sudut[2].0 = 2170.0;
+        let d = urai(&teks);
+        assert!(catatan(&d.anggota[0], "Pendidikan").is_some());
+    }
     #[test]
     fn stnk_dua_kolom() {
         let d = urai(&[

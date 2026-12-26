@@ -337,3 +337,48 @@ fn kk() {
         ],
     );
 }
+
+/// Nama, pendidikan, pekerjaan, ayah, dan ibu yang terlipat dua baris, dengan judul dua
+/// baris dan baris nomor kolom tepat di atas anggota pertama.
+#[test]
+fn kk_dua_baris() {
+    uji(
+        "kk-dua-baris",
+        Jenis::Kk,
+        &[
+            ("Nomor KK", "9901010703190012"),
+            ("Kepala Keluarga", "MUHAMMAD FAUZAN AL-GHIFARI, S.T"),
+            ("Kode Pos", "45363"),
+            ("Provinsi", "JAWA BARAT"),
+            ("1 Nama", "MUHAMMAD FAUZAN AL-GHIFARI, S.T."),
+            ("1 Pendidikan", "DIPLOMA IV/STRATA I"),
+            ("1 Pekerjaan", "KARYAWAN SWASTA"),
+            ("1 Hubungan Keluarga", "KEPALA KELUARGA"),
+            ("1 Nama Ayah", "H. DADANG SURYANA"),
+            ("2 Nama", "SITI NUR'AINI PUSPITASARI"),
+            ("2 Pekerjaan", "DOSEN"),
+            ("2 Nama Ibu", "LILIS SURYATI"),
+            ("3 Nama", "AHMAD ZAKI FAUZAN"),
+            ("3 Pendidikan", "BELUM TAMAT SD/SEDERAJAT"),
+            ("3 Pekerjaan", "PELAJAR/MAHASISWA"),
+            ("3 Nama Ayah", "MUHAMMAD FAUZAN AL-GHIFARI, S.T"),
+            ("3 Nama Ibu", "SITI NUR'AINI PUSPITASARI"),
+            ("4 Nama", "AISYAH HUMAIRA FAUZAN"),
+            ("4 Pendidikan", "TIDAK/BELUM SEKOLAH"),
+            ("4 Nama Ayah", "MUHAMMAD FAUZAN AL-GHIFARI, S.T"),
+            ("4 Nama Ibu", "SITI NUR'AINI PUSPITASARI"),
+            ("5 Nama", "SITI KHADIJAH AZ-ZAHRA RAMADHANI PUTRI FAUZAN"),
+            ("5 NIK", "9901016105180004"),
+            ("5 Tempat Lahir", "KAB. SUMEDANG"),
+            ("5 Nama Ayah", "MUHAMMAD FAUZAN AL-GHIFARI, S.T"),
+            ("5 Nama Ibu", "SITI NUR'AINI PUSPITASARI"),
+            ("6 Nama", "HJ. ENOK ROHAETI"),
+            ("6 Pendidikan", "TAMAT SD/SEDERAJAT"),
+            ("6 Pekerjaan", "MENGURUS RUMAH TANGGA"),
+            ("6 Golongan Darah", "A"),
+            ("6 Hubungan Keluarga", "ORANG TUA"),
+            ("6 Nama Ayah", "UDIN"),
+            ("6 Nama Ibu", "IYAH"),
+        ],
+    );
+}
