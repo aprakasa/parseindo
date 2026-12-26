@@ -39,7 +39,7 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 | Tempat | Isi |
 |---|---|
 | `crates/ocr` | Pustaka: membuka file (`sumber.rs`), OCR (`lib.rs`), mengurai dokumen (`dokumen.rs`, `dokumen/`), menilai mutu gambar (`mutu.rs`) |
-| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), gambar (`gambar.rs`), salinan ke Excel (`salin.rs`) |
+| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), salinan ke Excel (`salin.rs`) |
 | `scripts` | Mengunduh model, membuat paket, sampel, ikon, dan situs |
 | `situs` | Situs GitHub Pages, tanpa framework dan tanpa sumber dari luar |
 
@@ -73,7 +73,8 @@ Foto dan PDF dianggap file yang tidak dipercaya.
 - `oar-ocr`, `ort`, `hayro`, dan `gpui-kit` dikunci ke satu versi. Versi `ort` harus sama dengan
   yang dipakai `oar-ocr`.
 - Fitur `x11` milik `gpui-kit` tidak bisa dipakai, karena bentrok lewat `unicode-properties`. Di
-  Linux, fitur itu dinyalakan lewat `gpui-fast-platform`.
+  Linux, fitur itu dinyalakan lewat `gpui-fast-platform`. Begitu juga `test-support`, yang
+  dinyalakan lewat `gpui-fast`.
 - Mac Intel tidak didukung, karena ONNX Runtime tidak menyediakannya.
 - GitHub Actions dikunci ke hash commit, dan unduhan di `scripts/unduh-model.ps1` ke checksum.
 

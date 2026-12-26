@@ -1,7 +1,7 @@
 //! Satu mesin OCR untuk seluruh aplikasi, dipakai dari thread latar.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow};
 use parseindo_ocr::dokumen::{self, Dokumen};
@@ -15,7 +15,14 @@ pub struct Hasil {
     /// Terisi bila gambarnya terlalu buruk untuk dipercaya.
     pub peringatan: Option<&'static str>,
     /// Gambar halaman PDF untuk ditampilkan (JPEG). Foto ditampilkan dari filenya.
-    pub halaman: Option<Vec<u8>>,
+    pub halaman: Option<Arc<[u8]>>,
+}
+
+impl Hasil {
+    /// Perkiraan memori yang dipakai, dalam byte.
+    pub fn ukuran(&self) -> usize {
+        self.teks.len() + self.halaman.as_ref().map_or(0, |h| h.len())
+    }
 }
 
 static MESIN: OnceLock<Result<Mutex<Mesin>, String>> = OnceLock::new();
@@ -86,7 +93,7 @@ fn kerjakan(sumber: &Sumber) -> Result<Hasil> {
     };
     let halaman = match sumber {
         Sumber::Foto(_) => None,
-        Sumber::Halaman(..) => Some(jpeg(&gambar)?),
+        Sumber::Halaman(..) => Some(jpeg(&gambar)?.into()),
     };
     Ok(Hasil {
         dokumen: dokumen::urai(&teks),

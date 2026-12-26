@@ -2,12 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod gambar;
+mod ingatan;
 mod mesin;
 mod salin;
 mod tema;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::base::StyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -21,10 +23,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use parseindo_ocr::dokumen::{Field, Jenis};
+use parseindo_ocr::dokumen::{Dokumen, Field, Jenis};
 use parseindo_ocr::sumber::{self, Sumber};
 
 use gambar::Gambar;
+use ingatan::{Ingatan, Kunci};
 use mesin::Hasil;
 use salin::{sel_excel, tabel_excel, tabel_kk};
 use tema::{Tema, warna_peringatan};
@@ -60,6 +63,8 @@ struct Berkas {
     id: usize,
     /// Sama untuk semua halaman dari satu PDF.
     asal: usize,
+    /// Kosong bila keterangan filenya tidak bisa dibaca.
+    kunci: Option<Kunci>,
     nama: SharedString,
     /// Kosong untuk halaman PDF yang belum diproses.
     gambar: Option<Gambar>,
@@ -72,7 +77,22 @@ struct Berkas {
 const LEBAR_KIRI: f32 = 0.45;
 const ZOOM: std::ops::RangeInclusive<f32> = 0.25..=6.0;
 
+/// Satu pekerjaan yang diambil dari antrean.
+struct Kerja {
+    id: usize,
+    kunci: Option<Kunci>,
+    tugas: Tugas,
+}
+
 impl Berkas {
+    fn ambil_tugas(&mut self) -> Option<Kerja> {
+        Some(Kerja {
+            id: self.id,
+            tugas: self.tugas.take()?,
+            kunci: self.kunci.clone(),
+        })
+    }
+
     fn perlu_dicek(&self) -> bool {
         let gambar_buruk = matches!(
             self.status,
@@ -100,10 +120,58 @@ impl Berkas {
         });
         kartu.chain(anggota).collect()
     }
+
+    /// Hasil baca beserta perubahan pengguna, untuk dipakai lagi tanpa OCR.
+    fn hasil(&self, cx: &App) -> Option<Hasil> {
+        let Status::Selesai {
+            jenis,
+            isian,
+            anggota,
+            teks,
+            peringatan,
+        } = &self.status
+        else {
+            return None;
+        };
+        let field = |isian: &Vec<Isian>| -> Vec<Field> {
+            isian
+                .iter()
+                .map(|f| Field {
+                    nama: f.nama,
+                    nilai: f.input.read(cx).value().to_string(),
+                    catatan: f.catatan,
+                })
+                .collect()
+        };
+        Some(Hasil {
+            dokumen: Dokumen {
+                jenis: *jenis,
+                field: field(isian),
+                anggota: anggota.iter().map(field).collect(),
+            },
+            teks: teks.to_string(),
+            peringatan: *peringatan,
+            halaman: match &self.gambar {
+                Some(Gambar::Halaman(jpeg)) => Some(jpeg.clone()),
+                _ => None,
+            },
+        })
+    }
+}
+
+/// Gambar berkas yang sedang dilihat.
+struct Tampil {
+    id: usize,
+    /// Kosong selama masih dibuka, atau bila gambarnya tidak bisa dibuka.
+    gambar: Option<Arc<RenderImage>>,
+    /// Pembukaannya batal bila berkas lain keburu dipilih.
+    _tugas: Task<()>,
 }
 
 struct Aplikasi {
     berkas: Vec<Berkas>,
+    ingatan: Ingatan,
+    tampil: Option<Tampil>,
     terpilih: usize,
     id_berikut: usize,
     tampil_teks: bool,
@@ -119,6 +187,8 @@ impl Aplikasi {
     fn baru(awal: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut app = Self {
             berkas: vec![],
+            ingatan: Ingatan::default(),
+            tampil: None,
             terpilih: 0,
             id_berikut: 0,
             tampil_teks: false,
@@ -136,8 +206,6 @@ impl Aplikasi {
             .detach();
         })
         .detach();
-        // Model dimuat dari sekarang supaya berkas pertama tidak menunggu.
-        cx.background_spawn(async { mesin::siapkan() }).detach();
         app.tambah(awal, window, cx);
         app
     }
@@ -165,6 +233,7 @@ impl Aplikasi {
             let berkas = Berkas {
                 id,
                 asal: id,
+                kunci: Kunci::baru(&path),
                 nama: nama.into(),
                 gambar: foto.then_some(Gambar::Foto(path)),
                 status: if tugas.is_some() {
@@ -183,24 +252,25 @@ impl Aplikasi {
             self.terpilih = pertama;
             self.gulir_daftar.scroll_to_item(pertama);
             self.tampil_teks = false;
+            self.pulihkan(window, cx);
             self.jalankan(window, cx);
             cx.notify();
         }
     }
 
     /// Pekerjaan berikutnya: berkas yang sedang dilihat dulu, lalu menurut urutan.
-    fn ambil_tugas(&mut self) -> Option<(usize, Tugas)> {
+    fn ambil_tugas(&mut self) -> Option<Kerja> {
         let dilihat = self.terpilih.min(self.berkas.len());
         let (depan, belakang) = self.berkas.split_at_mut(dilihat);
         belakang
             .iter_mut()
             .take(1)
-            .find_map(|b| Some((b.id, b.tugas.take()?)))
+            .find_map(Berkas::ambil_tugas)
             .or_else(|| {
                 depan
                     .iter_mut()
                     .chain(belakang)
-                    .find_map(|b| Some((b.id, b.tugas.take()?)))
+                    .find_map(Berkas::ambil_tugas)
             })
     }
 
@@ -218,7 +288,7 @@ impl Aplikasi {
                     app.bekerja = tugas.is_some();
                     tugas
                 });
-                let Ok(Some((id, tugas))) = tugas else {
+                let Ok(Some(Kerja { id, kunci, tugas })) = tugas else {
                     break;
                 };
                 match tugas {
@@ -226,15 +296,19 @@ impl Aplikasi {
                         let hasil = cx
                             .background_spawn(async move { Sumber::buka(&path) })
                             .await;
-                        this.update(cx, |app, cx| app.terima_halaman(id, hasil, cx))
-                            .ok();
+                        this.update_in(cx, |app, window, cx| {
+                            app.terima_halaman(id, hasil, window, cx)
+                        })
+                        .ok();
                     }
                     Tugas::Baca(sumber) => {
                         let hasil = cx
                             .background_spawn(async move { mesin::proses(&sumber) })
                             .await;
-                        this.update_in(cx, |app, window, cx| app.terima(id, hasil, window, cx))
-                            .ok();
+                        this.update_in(cx, |app, window, cx| {
+                            app.terima(id, kunci, hasil, window, cx)
+                        })
+                        .ok();
                     }
                 }
             }
@@ -247,6 +321,7 @@ impl Aplikasi {
         &mut self,
         id: usize,
         hasil: anyhow::Result<Vec<Sumber>>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(i) = self.berkas.iter().position(|b| b.id == id) else {
@@ -261,12 +336,14 @@ impl Aplikasi {
             }
         };
         let (nama, jumlah) = (self.berkas[i].nama.clone(), halaman.len());
+        let kunci = self.berkas[i].kunci.clone();
         let baru: Vec<Berkas> = halaman
             .into_iter()
             .enumerate()
             .map(|(n, sumber)| Berkas {
                 id: self.id_baru(),
                 asal: id,
+                kunci: kunci.as_ref().map(|k| k.halaman(n)),
                 nama: if jumlah == 1 {
                     nama.clone()
                 } else {
@@ -281,19 +358,59 @@ impl Aplikasi {
         if self.terpilih > i {
             self.terpilih += jumlah - 1;
         }
+        self.pulihkan(window, cx);
     }
+
     fn terima(
         &mut self,
         id: usize,
-        mut hasil: anyhow::Result<Hasil>,
+        kunci: Option<Kunci>,
+        hasil: anyhow::Result<Hasil>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let halaman = hasil.as_mut().ok().and_then(|h| h.halaman.take());
-        // Berkas bisa saja sudah dibersihkan selagi diproses.
-        let Some(berkas) = self.berkas.iter_mut().find(|b| b.id == id) else {
-            return;
-        };
+        if let Some(i) = self.berkas.iter().position(|b| b.id == id) {
+            self.isi(i, hasil, window, cx);
+        } else if let (Some(kunci), Ok(hasil)) = (kunci, hasil) {
+            // Berkasnya dibuang selagi diproses.
+            self.ingatan.simpan(kunci, hasil);
+        }
+        self.pulihkan(window, cx);
+    }
+
+    /// Mengisi berkas dalam antrean yang hasilnya sudah ada: pernah dibuang dari daftar,
+    /// atau file yang sama masih ada di daftar.
+    fn pulihkan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for i in 0..self.berkas.len() {
+            let Berkas {
+                kunci: Some(kunci),
+                tugas: Some(Tugas::Baca(_)),
+                ..
+            } = &self.berkas[i]
+            else {
+                continue;
+            };
+            let hasil = self
+                .berkas
+                .iter()
+                .filter(|b| b.kunci.as_ref() == Some(kunci))
+                .find_map(|b| b.hasil(cx))
+                .or_else(|| self.ingatan.ambil(kunci));
+            if let Some(hasil) = hasil {
+                self.berkas[i].tugas = None;
+                self.isi(i, Ok(hasil), window, cx);
+            }
+        }
+    }
+
+    fn isi(
+        &mut self,
+        i: usize,
+        hasil: anyhow::Result<Hasil>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let berkas = &mut self.berkas[i];
         let mut isian = |field: Vec<Field>| -> Vec<Isian> {
             field
                 .into_iter()
@@ -305,31 +422,32 @@ impl Aplikasi {
                 })
                 .collect()
         };
-        if let Some(isi) = halaman {
-            berkas.gambar = Some(Gambar::halaman(isi));
-        }
         berkas.status = match hasil {
-            Ok(h) => Status::Selesai {
-                jenis: h.dokumen.jenis,
-                isian: isian(h.dokumen.field),
-                anggota: h.dokumen.anggota.into_iter().map(&mut isian).collect(),
-                teks: h.teks.into(),
-                peringatan: h.peringatan,
-            },
+            Ok(h) => {
+                if let Some(jpeg) = h.halaman {
+                    berkas.gambar = Some(Gambar::Halaman(jpeg));
+                }
+                Status::Selesai {
+                    jenis: h.dokumen.jenis,
+                    isian: isian(h.dokumen.field),
+                    anggota: h.dokumen.anggota.into_iter().map(&mut isian).collect(),
+                    teks: h.teks.into(),
+                    peringatan: h.peringatan,
+                }
+            }
             Err(e) => Status::Gagal(format!("{e:#}").into()),
         };
         cx.notify();
     }
 
     /// Mengeluarkan satu baris dari daftar; file aslinya tidak disentuh. Bila sedang
-    /// diproses, hasilnya nanti diabaikan oleh `terima`.
+    /// diproses, hasilnya nanti masuk ke ingatan.
     fn buang(&mut self, id: usize, cx: &mut Context<Self>) {
         let Some(i) = self.berkas.iter().position(|b| b.id == id) else {
             return;
         };
-        if let Some(g) = self.berkas.remove(i).gambar {
-            g.lepas(cx);
-        }
+        let berkas = self.berkas.remove(i);
+        self.ingat(berkas, cx);
         if i == self.terpilih {
             self.tampil_teks = false;
         }
@@ -337,6 +455,50 @@ impl Aplikasi {
         cx.notify();
     }
 
+    fn bersihkan(&mut self, cx: &mut Context<Self>) {
+        for berkas in std::mem::take(&mut self.berkas) {
+            self.ingat(berkas, cx);
+        }
+        self.terpilih = 0;
+        cx.notify();
+    }
+
+    fn ingat(&mut self, berkas: Berkas, cx: &App) {
+        if let Some(hasil) = berkas.hasil(cx)
+            && let Some(kunci) = berkas.kunci
+        {
+            self.ingatan.simpan(kunci, hasil);
+        }
+    }
+
+    /// Membuka gambar berkas yang dilihat, dan melepas gambar sebelumnya dari memori.
+    fn siapkan_gambar(&mut self, cx: &mut Context<Self>) {
+        let perlu = self
+            .berkas
+            .get(self.terpilih)
+            .and_then(|b| Some((b.id, b.gambar.clone()?)));
+        if self.tampil.as_ref().map(|t| t.id) == perlu.as_ref().map(|(id, _)| *id) {
+            return;
+        }
+        self.tampil = perlu.map(|(id, gambar)| {
+            let svg = cx.svg_renderer();
+            let buka = cx.background_spawn(async move { gambar.buka(svg) });
+            Tampil {
+                id,
+                gambar: None,
+                _tugas: cx.spawn(async move |app, cx| {
+                    let gambar = buka.await.ok();
+                    app.update(cx, |app, cx| {
+                        if let Some(t) = app.tampil.as_mut().filter(|t| t.id == id) {
+                            t.gambar = gambar;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                }),
+            }
+        });
+    }
     fn pilih_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let pilihan = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -501,16 +663,7 @@ impl Aplikasi {
                             .small()
                             .label("Bersihkan")
                             .tooltip("Buang semua dari daftar")
-                            .on_click(cx.listener(|app, _, _, cx| {
-                                // Gambar dokumen ikut dibuang dari memori.
-                                for b in app.berkas.drain(..) {
-                                    if let Some(g) = b.gambar {
-                                        g.lepas(cx);
-                                    }
-                                }
-                                app.terpilih = 0;
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|app, _, _, cx| app.bersihkan(cx))),
                     ),
             )
             .child(
@@ -677,9 +830,10 @@ impl Aplikasi {
                         .items_center()
                         .justify_center()
                         // Tinggi mengikuti rasio gambar.
-                        .when_some(berkas.gambar.as_ref(), |s, g| {
-                            s.child(img(g.sumber()).flex_none().w(lebar * self.zoom))
-                        })
+                        .when_some(
+                            self.tampil.as_ref().and_then(|t| t.gambar.clone()),
+                            |s, g| s.child(img(g).flex_none().w(lebar * self.zoom)),
+                        )
                         .overflow_scrollbar()
                         // Posisi gulir tersendiri untuk tiap berkas.
                         .id(("gulir-gambar", berkas.id)),
@@ -932,8 +1086,10 @@ fn baris_isian(f: &Isian, nama: SharedString, id: usize, cx: &App) -> impl IntoE
             )
         })
 }
+
 impl Render for Aplikasi {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.siapkan_gambar(cx);
         let isi = match self.berkas.get(self.terpilih) {
             None => self.kosong(cx).into_any_element(),
             Some(b) => h_flex()
@@ -1001,6 +1157,8 @@ fn main() {
             app_id: Some("parseindo".into()),
             ..Default::default()
         };
+        // Model dimuat dari sekarang supaya berkas pertama tidak menunggu.
+        cx.background_spawn(async { mesin::siapkan() }).detach();
         open_window(opsi, cx, move |window, cx| {
             cx.new(|cx| Aplikasi::baru(awal, window, cx))
         })
@@ -1046,5 +1204,255 @@ mod tests {
         assert_eq!(terpilih_setelah_buang(2, 2, 3), 2); // buang C: pindah ke D
         assert_eq!(terpilih_setelah_buang(3, 3, 3), 2); // buang yang terakhir: ke C
         assert_eq!(terpilih_setelah_buang(0, 0, 0), 0);
+    }
+}
+
+/// Menjalankan aplikasi tanpa jendela. OCR-nya diganti hasil karangan lewat `terima`.
+#[cfg(test)]
+mod tes_antrean {
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    // Bukan `super::*`: isinya termasuk makro `test` milik gpui, yang menutupi `#[test]` biasa.
+    use gpui_kit::{Context, Entity, TestAppContext, VisualTestContext, Window, init};
+    use parseindo_ocr::dokumen::{Dokumen, Field, Jenis};
+
+    use super::{Aplikasi, Gambar, Hasil, Status, Sumber, Tugas};
+
+    struct Uji {
+        app: Entity<Aplikasi>,
+        cx: VisualTestContext,
+        folder: PathBuf,
+    }
+
+    impl Drop for Uji {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.folder).ok();
+        }
+    }
+
+    impl Uji {
+        fn baru(nama: &str, cx: &mut TestAppContext) -> Self {
+            cx.update(init);
+            let folder =
+                std::env::temp_dir().join(format!("parseindo-{nama}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let window = cx.add_window(|window, cx| {
+                let mut app = Aplikasi::baru(vec![], window, cx);
+                // Antrean tidak dijalankan sendiri, supaya tesnya tidak memanggil OCR.
+                app.bekerja = true;
+                app
+            });
+            Self {
+                app: window.root(cx).unwrap(),
+                cx: VisualTestContext::from_window(window.into(), cx),
+                folder,
+            }
+        }
+
+        /// Foto sungguhan yang isinya hanya satu warna.
+        fn foto(&self, nama: &str, sisi: u32) -> PathBuf {
+            let path = self.folder.join(nama);
+            // BMP 24 bit tanpa kompresi.
+            let baris = (sisi * 3).div_ceil(4) * 4;
+            let mut isi = b"BM".to_vec();
+            for n in [54 + baris * sisi, 0, 54, 40, sisi, sisi, 1 | 24 << 16] {
+                isi.extend(n.to_le_bytes());
+            }
+            isi.extend([0; 24]);
+            isi.resize((54 + baris * sisi) as usize, 200);
+            std::fs::write(&path, isi).unwrap();
+            path
+        }
+
+        fn ubah<T>(
+            &mut self,
+            f: impl FnOnce(&mut Aplikasi, &mut Window, &mut Context<Aplikasi>) -> T,
+        ) -> T {
+            let hasil = self.app.update_in(&mut self.cx, f);
+            self.cx.run_until_parked();
+            hasil
+        }
+
+        fn tambah(&mut self, path: &Path) {
+            let paths = vec![path.to_owned()];
+            self.ubah(|app, window, cx| app.tambah(paths, window, cx));
+        }
+
+        /// Mengerjakan satu tugas dengan hasil karangan. `false` bila antreannya kosong.
+        fn baca(&mut self, nilai: &str) -> bool {
+            let hasil = Ok(hasil(nilai));
+            self.ubah(|app, window, cx| {
+                let Some(kerja) = app.ambil_tugas() else {
+                    return false;
+                };
+                app.terima(kerja.id, kerja.kunci, hasil, window, cx);
+                true
+            })
+        }
+
+        fn buang(&mut self, i: usize) {
+            self.ubah(|app, _, cx| app.buang(app.berkas[i].id, cx));
+        }
+
+        /// Nilai isian pertama tiap berkas; `None` bila belum dibaca.
+        fn nilai(&mut self) -> Vec<Option<String>> {
+            self.ubah(|app, _, cx| {
+                app.berkas
+                    .iter()
+                    .map(|b| Some(b.hasil(cx)?.dokumen.field[0].nilai.clone()))
+                    .collect()
+            })
+        }
+    }
+
+    fn hasil(nilai: &str) -> Hasil {
+        Hasil {
+            dokumen: Dokumen {
+                jenis: Jenis::Ktp,
+                field: vec![Field {
+                    nama: "Nama",
+                    nilai: nilai.into(),
+                    catatan: Some("keyakinan rendah"),
+                }],
+                anggota: vec![],
+            },
+            teks: nilai.into(),
+            peringatan: None,
+            halaman: None,
+        }
+    }
+
+    fn isi(nilai: &str) -> Option<String> {
+        Some(nilai.into())
+    }
+
+    #[gpui_kit::test]
+    fn berkas_yang_dibuang_kembali_beserta_suntingannya(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("suntingan", cx);
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [None]);
+        assert!(uji.baca("BUDl"));
+        uji.ubah(|app, window, cx| {
+            let Status::Selesai { isian, .. } = &app.berkas[0].status else {
+                panic!("belum selesai");
+            };
+            isian[0]
+                .input
+                .update(cx, |input, cx| input.set_value("BUDI", window, cx));
+        });
+        uji.buang(0);
+        assert!(uji.nilai().is_empty());
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [isi("BUDI")]);
+        assert!(uji.ubah(|app, _, _| app.berkas[0].perlu_dicek()));
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[gpui_kit::test]
+    fn bersihkan_juga_diingat_dan_file_yang_berubah_dibaca_ulang(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("bersihkan", cx);
+        let (a, b) = (uji.foto("a.bmp", 8), uji.foto("b.bmp", 8));
+        for (foto, nilai) in [(&a, "A"), (&b, "B")] {
+            uji.tambah(foto);
+            assert!(uji.baca(nilai));
+        }
+        uji.ubah(|app, _, cx| app.bersihkan(cx));
+        uji.foto("b.bmp", 16);
+        uji.tambah(&a);
+        uji.tambah(&b);
+        assert_eq!(uji.nilai(), [isi("A"), None]);
+        assert!(uji.baca("B baru"));
+        assert_eq!(uji.nilai(), [isi("A"), isi("B baru")]);
+    }
+
+    #[gpui_kit::test]
+    fn file_yang_sama_cukup_dibaca_sekali(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("sama", cx);
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        uji.tambah(&foto);
+        assert!(uji.baca("A"));
+        assert_eq!(uji.nilai(), [isi("A"), isi("A")]);
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[gpui_kit::test]
+    fn halaman_pdf_kembali_beserta_gambarnya(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("pdf", cx);
+        let pdf = uji.foto("a.pdf", 8);
+        let buka = |uji: &mut Uji| {
+            uji.tambah(&pdf);
+            uji.ubah(|app, window, cx| {
+                let kerja = app.ambil_tugas().unwrap();
+                assert!(matches!(kerja.tugas, Tugas::BukaPdf(_)));
+                let halaman = vec![Sumber::Foto(PathBuf::new()); 3];
+                app.terima_halaman(kerja.id, Ok(halaman), window, cx);
+            });
+        };
+        buka(&mut uji);
+        for n in [1u8, 2] {
+            let mut hasil = hasil(&format!("hal. {n}"));
+            hasil.halaman = Some([n].into());
+            uji.ubah(|app, window, cx| {
+                let kerja = app.ambil_tugas().unwrap();
+                app.terima(kerja.id, kerja.kunci, Ok(hasil), window, cx);
+            });
+        }
+        uji.ubah(|app, _, cx| app.bersihkan(cx));
+        buka(&mut uji);
+        // Halaman ketiga belum sempat dibaca.
+        assert_eq!(uji.nilai(), [isi("hal. 1"), isi("hal. 2"), None]);
+        uji.ubah(|app, _, _| {
+            for (n, b) in app.berkas[..2].iter().enumerate() {
+                assert!(matches!(&b.gambar, Some(Gambar::Halaman(g)) if g[..] == [n as u8 + 1]));
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn dibuang_selagi_diproses_lalu_ditambah_lagi(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("diproses", cx);
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        let kerja = uji.ubah(|app, _, _| app.ambil_tugas()).unwrap();
+        uji.buang(0);
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [None]);
+        uji.ubah(|app, window, cx| {
+            app.terima(kerja.id, kerja.kunci, Ok(hasil("A")), window, cx);
+        });
+        assert_eq!(uji.nilai(), [isi("A")]);
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[gpui_kit::test]
+    fn hanya_gambar_yang_dilihat_disimpan(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("gambar", cx);
+        let (a, b) = (uji.foto("a.bmp", 8), uji.foto("b.bmp", 16));
+        // Pembongkarannya berjalan di thread latar.
+        let tampil = |uji: &mut Uji, i: usize| {
+            uji.ubah(|app, _, cx| {
+                app.terpilih = i;
+                cx.notify();
+            });
+            uji.ubah(|app, _, _| {
+                let t = app.tampil.as_ref().unwrap();
+                assert_eq!(t.id, app.berkas[i].id);
+                t.gambar.clone().unwrap()
+            })
+        };
+        uji.tambah(&a);
+        uji.tambah(&b);
+        let gambar_a = tampil(&mut uji, 0);
+        assert_eq!(gambar_a.size(0).width.0, 8);
+        let lemah = Arc::downgrade(&gambar_a);
+        drop(gambar_a);
+        assert_eq!(tampil(&mut uji, 1).size(0).width.0, 16);
+        uji.ubah(|_, _, cx| cx.notify());
+        assert!(lemah.upgrade().is_none());
+        uji.ubah(|app, _, cx| app.bersihkan(cx));
+        assert!(uji.ubah(|app, _, _| app.tampil.is_none()));
     }
 }

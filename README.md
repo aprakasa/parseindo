@@ -57,6 +57,8 @@ di halaman rilis. Di macOS, izinkan lewat System Settings > Privacy & Security.
 
 - Tidak ada akses internet, telemetri, atau akun.
 - Isi dokumen hanya ada di memori selama aplikasi terbuka dan tidak ditulis ke disk.
+- Hasil berkas yang dibuang dari daftar tetap diingat sampai aplikasi ditutup, supaya tidak
+  dibaca ulang bila ditambahkan lagi.
 - Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Parseindo/tema.txt` dalam
   `%LOCALAPPDATA%` (Windows), `~/Library/Application Support` (macOS), atau `~/.config`
   (Linux).

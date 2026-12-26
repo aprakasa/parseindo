@@ -24,5 +24,9 @@ gpui-fast-platform = { version = "0.1.24", default-features = false, features = 
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 
+[dev-dependencies]
+# Menguji aplikasi tanpa jendela. Seperti x11, fitur ini bentrok bila lewat gpui-kit.
+gpui-fast = { version = "0.1.24", default-features = false, features = ["test-support"] }
+
 [build-dependencies]
 winresource = "0.1.34"
