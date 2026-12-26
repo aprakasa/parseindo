@@ -3,6 +3,7 @@
 
 mod gambar;
 mod ingatan;
+mod menu;
 mod mesin;
 mod salin;
 mod tema;
@@ -1141,6 +1142,9 @@ fn main() {
     let awal: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     application().with_assets(tema::Aset).run(move |cx| {
         init(cx);
+        if cfg!(target_os = "macos") {
+            menu::pasang(cx);
+        }
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -1214,7 +1218,9 @@ mod tes_antrean {
     use std::sync::Arc;
 
     // Bukan `super::*`: isinya termasuk makro `test` milik gpui, yang menutupi `#[test]` biasa.
-    use gpui_kit::{Context, Entity, TestAppContext, VisualTestContext, Window, init};
+    use gpui_kit::{
+        Context, Entity, Keystroke, OwnedMenuItem, TestAppContext, VisualTestContext, Window, init,
+    };
     use parseindo_ocr::dokumen::{Dokumen, Field, Jenis};
 
     use super::{Aplikasi, Gambar, Hasil, Status, Sumber, Tugas};
@@ -1304,6 +1310,27 @@ mod tes_antrean {
                     .collect()
             })
         }
+    }
+
+    #[gpui_kit::test]
+    fn pintasan_macos(cx: &mut TestAppContext) {
+        let mut uji = Uji::baru("menu", cx);
+        uji.cx.update(|_, cx| super::menu::pasang(cx));
+        // Semua isi menu harus punya penangan. Menu Edit ditangani kotak isian.
+        uji.cx.update(|_, cx| {
+            for menu in cx.get_menus().unwrap().iter().filter(|m| m.name != "Edit") {
+                for item in &menu.items {
+                    if let OwnedMenuItem::Action { name, action, .. } = item {
+                        assert!(cx.is_action_available(action.as_ref()), "{name}");
+                    }
+                }
+            }
+            let cmd_q = cx.all_bindings_for_input(&[Keystroke::parse("cmd-q").unwrap()]);
+            assert!(cmd_q[0].action().partial_eq(&super::menu::Keluar));
+        });
+        uji.cx.update(|window, _| window.activate_window());
+        uji.cx.simulate_keystrokes("cmd-w");
+        assert!(cx.windows().is_empty());
     }
 
     fn hasil(nilai: &str) -> Hasil {

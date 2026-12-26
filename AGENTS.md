@@ -39,7 +39,7 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 | Tempat | Isi |
 |---|---|
 | `crates/ocr` | Pustaka: membuka file (`sumber.rs`), OCR (`lib.rs`), mengurai dokumen (`dokumen.rs`, `dokumen/`), menilai mutu gambar (`mutu.rs`) |
-| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), salinan ke Excel (`salin.rs`) |
+| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), menu macOS (`menu.rs`), salinan ke Excel (`salin.rs`) |
 | `scripts` | Mengunduh model, membuat paket, sampel, ikon, dan situs |
 | `situs` | Situs GitHub Pages, tanpa framework dan tanpa sumber dari luar |
 

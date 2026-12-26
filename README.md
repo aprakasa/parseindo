@@ -46,8 +46,8 @@ disarankan). Mac dengan prosesor Intel tidak didukung, karena ONNX Runtime tidak
 menyediakannya.
 
 Sejauh ini aplikasinya baru dicoba langsung di Windows x64 dan Ubuntu x64 (lewat WSL). Di
-macOS, yang sudah diuji baru pembacaan dokumennya. Versi ARM64 untuk Windows dan Linux
-belum pernah dijalankan.
+macOS, aplikasinya sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi ARM64
+untuk Windows dan Linux belum pernah dijalankan.
 
 Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS
 Gatekeeper bisa menampilkan peringatan. Cocokkan dulu checksum-nya dengan file `.sha256`
