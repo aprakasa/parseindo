@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
 use oar_ocr::core::config::{OrtExecutionProvider, OrtSessionConfig};
+use oar_ocr::oarocr::PageOrientation;
 use oar_ocr::predictors::TextDetectionConfig;
 use oar_ocr::prelude::{OAROCR, OAROCRBuilder};
 use oar_ocr::processors::{BoundingBox, LimitType};
@@ -132,8 +133,13 @@ impl Mesin {
         if opsi.orientasi {
             // Sengaja tanpa klasifikasi arah per baris: pada uji sampel, tahap itu
             // membalik kata pendek ("WNI" terbaca "INM") dan menurunkan akurasi.
+            //
+            // Klasifikasi arah halaman kadang membalik foto tegak yang kartunya kecil di
+            // dalam bingkai. Voting membalikkannya lagi bila tulisannya lebih yakin terbaca
+            // dari arah sebaliknya. Voting saja tidak cukup untuk foto yang rebah.
             builder = builder
-                .with_document_image_orientation_classification(file("pp-lcnet_x1_0_doc_ori.onnx"));
+                .with_document_image_orientation_classification(file("pp-lcnet_x1_0_doc_ori.onnx"))
+                .page_orientation(PageOrientation::RecognitionVote);
         }
         if opsi.ratakan {
             builder = builder.with_document_image_rectification(file("uvdoc.onnx"));

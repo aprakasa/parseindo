@@ -6,6 +6,7 @@ dan setiap gambar diberi tulisan CONTOH. Pakai: python buat-sampel.py <folder>
 Tiap gambar punya pasangan .txt: satu nilai yang diharapkan per baris.
 """
 
+import math
 import random
 import sys
 from pathlib import Path
@@ -364,6 +365,31 @@ def foto(img, acak):
     return Image.blend(hasil, derau, 0.10)
 
 
+def jauh(img, acak):
+    """Foto dari jauh: kartunya kecil dan agak miring di atas meja polos."""
+    w, h = img.size
+    W, H = 1600, 1200
+    lebar = W * acak.uniform(0.42, 0.52)
+    tinggi = lebar * h / w
+    miring = math.radians(acak.uniform(-7, 7))
+    x0, y0 = W / 2 + acak.uniform(-40, 40), H / 2 + acak.uniform(-40, 40)
+    geser = lambda: acak.uniform(-0.03, 0.03) * lebar
+    sudut = [(x0 + x * math.cos(miring) - y * math.sin(miring) + geser(),
+              y0 + x * math.sin(miring) + y * math.cos(miring) + geser())
+             for x, y in [(-lebar / 2, -tinggi / 2), (lebar / 2, -tinggi / 2), (lebar / 2, tinggi / 2), (-lebar / 2, tinggi / 2)]]
+    # Dikecilkan dulu, karena transformasi Pillow tidak merata-ratakan piksel.
+    kecil = img.resize((int(lebar), int(tinggi)), Image.Resampling.LANCZOS)
+    w, h = kecil.size
+    k = koefisien(sudut, [(0, 0), (w, 0), (w, h), (0, h)])
+    kartu = kecil.transform((W, H), Image.Transform.PERSPECTIVE, k, Image.Resampling.BICUBIC)
+    topeng = Image.new("L", (w, h), 255).transform((W, H), Image.Transform.PERSPECTIVE, k)
+    hasil = Image.new("RGB", (W, H), acak.choice([(205, 200, 190), (110, 90, 70), (65, 60, 60)]))
+    hasil.paste(kartu, mask=topeng)
+    hasil = ImageEnhance.Brightness(hasil).enhance(acak.uniform(0.75, 1.0))
+    hasil = hasil.filter(ImageFilter.GaussianBlur(0.7))
+    return Image.blend(hasil, Image.effect_noise((W, H), 22).convert("RGB"), 0.10)
+
+
 def main():
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
@@ -393,6 +419,10 @@ def main():
         for v, (gambar, mutu) in varian.items():
             gambar.save(folder / f"{nama}-{v}.jpg", quality=mutu)
             (folder / f"{nama}-{v}.txt").write_text("\n".join(harapan) + "\n", encoding="utf-8")
+
+    # Dari 1.600 benih, inilah yang paling yakin dikira terbalik oleh model arah halaman.
+    for i, benih in enumerate([301, 365, 405, 515, 622, 912, 1101, 1244], 1):
+        jauh(ktp()[0], random.Random(benih)).save(folder / f"ktp-jauh{i}.jpg", quality=80)
 
     # Hasil pindai beberapa dokumen dalam satu PDF: KTP, KK, akta.
     pindaian[0].save(folder / "gabungan.pdf", save_all=True, append_images=pindaian[1:], resolution=150)

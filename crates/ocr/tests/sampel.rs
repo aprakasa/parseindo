@@ -120,6 +120,32 @@ fn foto_buram_diperingatkan() {
     }
 }
 
+/// Kartu yang kecil di dalam bingkai kadang dikira terbalik.
+#[test]
+fn foto_dari_jauh_tidak_terbalik() {
+    let akar = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sampel = akar.join("sampel/fiktif");
+    if !akar.join("models").join(RUNTIME).exists() || !sampel.join("ktp-jauh1.jpg").exists() {
+        eprintln!("dilewati: model atau sampel belum ada");
+        return;
+    }
+    let opsi = Opsi {
+        orientasi: true,
+        ratakan: false,
+        spasi: true,
+    };
+    let mesin = Mesin::baru(&akar.join("models"), Model::V6Small, opsi).unwrap();
+    let mut salah = vec![];
+    for i in 1..=8 {
+        let gambar = muat_gambar(sampel.join(format!("ktp-jauh{i}.jpg"))).unwrap();
+        let d = urai(&mesin.baca(&gambar).unwrap());
+        if d.nilai("NIK") != Some("3273015508900003") {
+            salah.push(format!("ktp-jauh{i}: {:?}", d.nilai("NIK")));
+        }
+    }
+    assert!(salah.is_empty(), "\n{}", salah.join("\n"));
+}
+
 /// Satu PDF berisi pindaian KTP, KK, dan akta.
 #[test]
 fn pdf_beberapa_halaman() {
