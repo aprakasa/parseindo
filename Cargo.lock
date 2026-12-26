@@ -5060,7 +5060,7 @@ dependencies = [
 
 [[package]]
 name = "parseindo"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "gpui-fast",
@@ -5074,7 +5074,7 @@ dependencies = [
 
 [[package]]
 name = "parseindo-ocr"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "flate2",
