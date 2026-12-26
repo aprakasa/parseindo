@@ -22,11 +22,21 @@ pub(super) fn kenali(kata: &[Kata]) -> bool {
 
 /// Terjemahan Inggris di bawah tiap baris, yang memotong kalimat Indonesianya.
 fn terjemahan(isi: &str) -> bool {
+    // Kutipan dwibahasa juga menerjemahkan isinya: "THE SIXTEENTH OF DECEMBER", atau
+    // "FIRST, FEMALE FROM FATHER .. AND MOTHER ..".
+    static ISIAN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?:^|from|and)(?:a)?(?:father|mother).*(?:and(?:a)?mother|$)|^(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:child)?(?:female|male|son|daughter|boy|girl)").unwrap()
+    });
     static KOSAKATA: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             "^(?:virtue|birth|certificate|number|population|identity|that|date|year|born|child|",
             "excerpt|issued|registry|registration|civil|office|nationality|father|mother|from|",
-            "female|male|personal|personnel|married|couple|bom|head|the|was|and|by|of|in|on|is|no|to)+$"
+            "female|male|personal|personnel|married|couple|bom|head|the|was|and|by|of|in|on|is|no|to|",
+            "accordance|with|state|gazette|thousand|hundred|",
+            "(?:six|seven|eigh|nine|four|thir|fif)teen(?:th)?|(?:twen|thir|for|fif|six|seven|eigh|nine)t(?:y|ieth)|",
+            "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|",
+            "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|",
+            "january|february|march|april|may|june|july|august|september|october|november|december)+$"
         ))
         .unwrap()
     });
@@ -34,11 +44,14 @@ fn terjemahan(isi: &str) -> bool {
     static PENANDA: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             "virtue|birth|certificate|number|that|date|year|born|bom|child|excerpt|issued|registry|",
-            "registration|office|nationality|father|mother|female|personal|personnel"
+            "registration|office|nationality|father|mother|female|personal|personnel|accordance|gazette|",
+            "thousand|hundred|teen|twent|thirt|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|",
+            "tenth|eleventh|twelfth|january|february|october|december"
         ))
         .unwrap()
     });
-    const FRASA: [&str; 6] = [
+    const FRASA: [&str; 7] = [
+        "wasborn",
         "byvirtueofbirthcertificatenumber",
         "excerptofbirthcertificate",
         "theexcerptisissuedin",
@@ -51,6 +64,7 @@ fn terjemahan(isi: &str) -> bool {
     }
     let rapat = inti(isi).to_lowercase();
     (KOSAKATA.is_match(&rapat) && PENANDA.is_match(&rapat))
+        || ISIAN.is_match(&rapat)
         || FRASA
             .iter()
             .any(|f| normalized_levenshtein(&rapat, f) >= 0.75)
@@ -76,7 +90,20 @@ struct Kalimat {
 
 impl Kalimat {
     fn baru(kata: &[Kata]) -> Self {
-        let indonesia = kata.iter().filter(|k| !terjemahan(&k.isi)).cloned();
+        // Nama bulan saja bisa juga nama orang, jadi hanya dibuang bila sebaris dengan
+        // terjemahan lain.
+        let bulan = |k: &Kata| {
+            matches!(
+                inti(&k.isi).as_str(),
+                "MARCH" | "MAY" | "JUNE" | "JULY" | "AUGUST"
+            ) && kata
+                .iter()
+                .any(|l| (l.v() - k.v()).abs() < 0.5 * k.tinggi && terjemahan(&l.isi))
+        };
+        let indonesia = kata
+            .iter()
+            .filter(|k| !terjemahan(&k.isi) && !bulan(k))
+            .cloned();
         let mut isi = String::new();
         let mut bagian = vec![];
         for k in baris(indonesia.collect()).into_iter().flatten() {
@@ -198,13 +225,26 @@ pub(super) fn urai(kata: &[Kata]) -> Vec<Field> {
     let orang_tua = k.sampai(&dari, &["yang perkawinannya", KUTIPAN]);
     let warga = k.sampai(&warga, &["kutipan akta kelahiran"]);
     let tempat_terbit = k.sampai(&kutipan, &[TANGGAL]).and_then(|mut n| {
-        n.isi = pola!(r"(?i)^d[i1l]\s+").replace(&n.isi, "").into_owned();
+        // Spasinya kadang hilang saat OCR: "DIKOTA BANDUNG".
+        n.isi = pola!(r"(?i)^d[i1l](?:\s+|(kota|kabupaten|kab\b))")
+            .replace(&n.isi, "$1")
+            .into_owned();
         (!n.isi.is_empty()).then_some(n)
     });
     let tanggal_terbit = k
         .sampai(&terbit, &["pejabat pencatatan", "kepala", "dinas"])
         .or_else(|| k.potong(terbit.as_ref()?.end, k.rapat.len()));
-    let mut nik = field_nomor("NIK", kata.iter().map(nilai_dari), 16..=16);
+    // Nomornya kadang sekotak dengan labelnya.
+    let calon_nik = kata.iter().map(|k| {
+        let mut n = nilai_dari(k);
+        if inti(&n.isi).contains("KEPENDUDUKAN")
+            && let Some(i) = n.isi.find(|c: char| c.is_ascii_digit())
+        {
+            n.isi.drain(..i);
+        }
+        n
+    });
+    let mut nik = field_nomor("NIK", calon_nik, 16..=16);
     let mut lahir = field_tanggal_ejaan("Tanggal Lahir", lahir);
     let mut kelamin = jenis_kelamin(urutan.as_ref(), &nik.nilai);
     cek_silang(&mut nik, &mut lahir, &mut kelamin);
@@ -250,7 +290,8 @@ fn periksa_yang_kosong(hasil: &mut [Field], label_nik: bool) {
 }
 
 /// Judul "WARGA NEGARA INDONESIA" diikuti terjemahannya, yang bila salah baca lolos
-/// dari `terjemahan` dan menempel di belakang nilainya.
+/// dari `terjemahan` dan menempel di belakang nilainya. Sebagian kutipan mengulang kata
+/// "INDONESIA" di baris terjemahannya.
 fn kewarganegaraan(nilai: Option<Nilai>) -> Field {
     const INDONESIA: &str = "INDONESIA";
     let mut f = field("Kewarganegaraan", nilai);
@@ -272,7 +313,8 @@ fn kewarganegaraan(nilai: Option<Nilai>) -> Field {
         return f;
     }
     let sisa: String = isi[panjang..].iter().collect();
-    let wajar = sisa.is_empty() || normalized_levenshtein(&sisa, "NATIONALITY") >= 0.6;
+    let sisa = sisa.strip_prefix(INDONESIA).unwrap_or(&sisa);
+    let wajar = sisa.is_empty() || normalized_levenshtein(sisa, "NATIONALITY") >= 0.6;
     f.nilai = INDONESIA.to_owned();
     f.catatan = (!wajar).then_some("ada tulisan lain di sebelahnya");
     f

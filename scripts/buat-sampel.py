@@ -206,6 +206,77 @@ def bpjs_cetak():
         + [(102, y, teks, "arial.ttf", 18) for y, teks in syarat])
 
 
+def stnk_baru():
+    """STNK dengan label gabungan dan huruf rapat, meniru susunan terbitan 2020-an."""
+    label = ["NOMOR REGISTRASI", "NAMA PEMILIK", "ALAMAT", "", "MERK/TYPE", "JENIS/MODEL", "TAHUN PEMBUATAN/PERAKITAN:",
+             "WARNA KB", "ISI SILINDER/HP", "NOMOR RANGKA/NIK", "NOMOR MESIN", "NO. BPKB", "BERLAKU S/D"]
+    nilai = ["D 1846 QZB", "AGUS HERMAWAN", "KP SUKAMAJU RT 002 RW 005", "CIMAHI TENGAH", "TOYOTA/AVANZA 1.3 G M/T",
+             "MINIBUS", "2018/2018", "HITAM METALIK", "1329 CC", "MHKM5EA3JJK081562", "1NRF408815", "N08152647", "21 Mar 2028"]
+    kanan = [(5, "BAHAN BAKAR", "BENSIN"), (6, "WARNA TNKB", "PUTIH"), (7, "KEPEMILIKAN KE:", "1"), (8, "NO REGISTRASI LAMA:", "")]
+    y = lambda i: 90 + i * 46
+    x = lambda i: 440 if i == 6 else 330
+    return polos((1400, 740), (236, 232, 214), [
+        (40, 24, "SURAT KETETAPAN KEWAJIBAN PEMBAYARAN PKB, SWDKLLJ DAN PNBP", "arial.ttf", 26)]
+        + [(40, y(i), t, "arial.ttf", 24) for i, t in enumerate(label) if t]
+        + [(x(i), y(i) - 3, t, "arialbd.ttf", 28) for i, t in enumerate(nilai)]
+        + [(800, y(i), a, "arial.ttf", 24) for i, a, _ in kanan]
+        + [(1080, y(i) - 3, b, "arialbd.ttf", 28) for i, _, b in kanan if b])
+
+
+def halaman_bpkb(judul, isian, tambahan=()):
+    """Halaman dalam BPKB: tiap label punya terjemahan Inggris kecil di bawahnya."""
+    baris = [(420, 30, judul[0], "arialbd.ttf", 32), (470, 70, judul[1], "ariali.ttf", 22)]
+    for i, (label, inggris, nilai) in enumerate(isian):
+        y = 130 + i * 74
+        baris += [(60, y, label, "arial.ttf", 28), (74, y + 34, inggris, "ariali.ttf", 20), (520, y - 2, nilai, "arialbd.ttf", 32)]
+    return polos((1200, 180 + len(isian) * 74), (228, 234, 226), [b for b in baris if b[2]] + list(tambahan))
+
+
+def bpkb_identitas():
+    return halaman_bpkb(("II. IDENTITAS KENDARAAN", "VEHICLE IDENTITY"), [
+        ("Nomor Registrasi", "Vehicle Registration Number", "B 2719 KXR"),
+        ("Warna TNKB", "Color of Vehicle Registration Number", "PUTIH"), ("Merek", "Brand", "HONDA"),
+        ("Tipe", "Type", "D1B02N26L2 A/T"), ("Jenis", "Category", "SEPEDA MOTOR"), ("Model", "Model", "SOLO"),
+        ("Tahun Pembuatan", "Manufacture Year", "2019"), ("Isi Silinder", "Cylinder Capacity", "108,20 CC")])
+
+
+def bpkb_rangka():
+    return halaman_bpkb(("II. IDENTITAS KENDARAAN", "VEHICLE IDENTITY"), [
+        ("9. Warna", "Color", "PUTIH"), ("10. Nomor Rangka", "Vehicle Identification Number", "MH1JM8113KK284075"),
+        ("11. Nomor Mesin", "Engine Number", "JM81E1285163"), ("12. Bahan Bakar", "Type of Fuel", "BENSIN"),
+        ("13. Jumlah Sumbu", "Number of Axle", "2 (DUA)"), ("14. Jumlah Roda", "Number of Wheels", "2 (DUA)")],
+        [(930, 30, "P-05318846", "arialbd.ttf", 34)])
+
+
+def bpkb_faktur():
+    return halaman_bpkb(("III. DOKUMEN PERSYARATAN REGISTRASI PERTAMA", "REQUIRED DOCUMENTS FOR FIRST REGISTRATION"), [
+        ("1. Nomor PIB", "Import Declaration Number", ""), ("5. Nama APM/Importir :", "Name of Importer", "PT. CONTOH MOTOR"),
+        ("6. Nomor Faktur", "Invoice Number", "FH/AB/123456/K"), ("7. Tanggal Faktur", "Date of Invoice", "12 OKTOBER 2019")])
+
+
+def akta_dwibahasa():
+    """Kutipan yang isinya, bukan hanya labelnya, ikut diterjemahkan."""
+    b, n = "arial.ttf", "arialbd.ttf"
+    return polos((1300, 1500), (240, 240, 232), [
+        (80, 50, "Nomor Induk Kependudukan", b, 26), (460, 50, "3273015907120004", n, 28), (80, 86, "Personal Registration Number", b, 20),
+        (460, 190, "PENCATATAN SIPIL", n, 32), (490, 232, "REGISTRY OFFICE", b, 22),
+        (400, 290, "WARGA NEGARA INDONESIA", n, 32), (400, 332, "NATIONALITY", b, 22), (680, 330, "INDONESIA", b, 24),
+        (400, 380, "KUTIPAN AKTA KELAHIRAN", n, 34), (410, 424, "EXCERPT OF BIRTH CERTIFICATE", b, 22),
+        (80, 540, "Berdasarkan Akta Kelahiran Nomor 3273-LT-02082012-0011", b, 28), (80, 576, "By virtue of Birth Certificate Number", b, 20),
+        (80, 616, "menurut stbld", b, 26), (80, 650, "in accordance with state gazette", b, 20),
+        (80, 700, "bahwa di", b, 26), (240, 700, "BANDUNG", n, 26), (620, 700, "pada tanggal", b, 26), (800, 700, "SEMBILAN BELAS", n, 26),
+        (80, 734, "that in", b, 20), (620, 734, "on date", b, 20), (800, 734, "THE NINETEENTH OF", b, 20),
+        (80, 780, "JULI", n, 26), (240, 780, "tahun", b, 26), (340, 780, "DUA RIBU DUA BELAS", n, 26), (1000, 780, "telah lahir", b, 26),
+        (80, 814, "JULY", b, 20), (240, 814, "on year", b, 20), (340, 814, "TWO THOUSAND AND TWELVE", b, 20), (1000, 814, "was born", b, 20),
+        (440, 870, "NABILA PUTRI GUNAWAN", n, 34),
+        (80, 950, "anak ke", b, 26), (210, 950, "DUA, PEREMPUAN DARI AYAH HENDRA GUNAWAN DAN IBU DEWI SARI", n, 26),
+        (80, 984, "child no", b, 20), (210, 984, "SECOND, FEMALE FROM FATHER HENDRA GUNAWAN AND MOTHER DEWI SARI", b, 20),
+        (600, 1130, "Kutipan ini dikeluarkan KOTA BANDUNG", b, 26), (600, 1164, "The excerpt is issued", b, 20),
+        (600, 1204, "pada tanggal DUA AGUSTUS", b, 26), (600, 1238, "on date", b, 20), (740, 1238, "THE SECOND OF AUGUST", b, 20),
+        (600, 1276, "DUA RIBU DUA BELAS", b, 26), (600, 1310, "TWO THOUSAND AND TWELVE", b, 20),
+        (600, 1360, "Kepala DINAS KEPENDUDUKAN DAN", b, 26), (600, 1394, "PENCATATAN SIPIL", b, 26)])
+
+
 def periksa(isi):
     nilai = lambda c: 0 if c == "<" else int(c, 36)
     return str(sum(nilai(c) * [7, 3, 1][i % 3] for i, c in enumerate(isi)) % 10)
@@ -442,7 +513,9 @@ def main():
                                  ("akta", akta), ("akta2", akta2),
                                  ("kk-dua-baris", kk_dua_baris), ("npwp-perorangan", npwp_perorangan),
                                  ("npwp-badan", npwp_badan), ("bpjs-cetak", bpjs_cetak),
-                                 ("npwp-tanpa16", npwp_tanpa16)]):
+                                 ("npwp-tanpa16", npwp_tanpa16), ("stnk-baru", stnk_baru),
+                                 ("bpkb-identitas", bpkb_identitas), ("bpkb-rangka", bpkb_rangka),
+                                 ("bpkb-faktur", bpkb_faktur), ("akta-dwibahasa", akta_dwibahasa)]):
         img, harapan = buat()
         acak = random.Random(100 + i)
         varian = {

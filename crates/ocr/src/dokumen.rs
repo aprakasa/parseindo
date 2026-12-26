@@ -63,9 +63,11 @@ pub struct Field {
 
 impl Field {
     /// Golongan darah yang kosong hanya diberi keterangan: di banyak kartu isinya memang
-    /// "-", dan tanda sekecil itu sering tidak terbaca.
+    /// "-", dan tanda sekecil itu sering tidak terbaca. Begitu juga isian BPKB yang ada di
+    /// halaman lain.
     pub fn perlu_dicek(&self) -> bool {
-        self.catatan.is_some_and(|c| c != KOSONG_WAJAR)
+        self.catatan
+            .is_some_and(|c| c != KOSONG_WAJAR && c != TIDAK_DI_FOTO)
     }
 }
 
@@ -110,6 +112,12 @@ pub fn urai(teks: &[Teks]) -> Dokumen {
         field,
         anggota,
     }
+}
+
+/// Menyatukan isian beberapa halaman dari satu BPKB. Hasilnya, untuk tiap isian, nomor
+/// urut halaman yang dipakai dan isinya.
+pub fn gabung_bpkb(halaman: &[Vec<Field>]) -> Vec<(usize, Field)> {
+    kendaraan::gabung(halaman)
 }
 
 /// Paspor yang semua angka pemeriksanya cocok.
@@ -424,6 +432,54 @@ impl<'a> Tabel<'a> {
         })
     }
 
+    /// Seperti `ambil`, ditambah potongan yang bersambung di kanannya ("25 Sep" "2029").
+    fn ambil_sebaris(&self, kunci: &str) -> Option<Nilai> {
+        let nilai = self.ambil(kunci)?;
+        let Some((_, awal)) = self.pasangan.iter().find(|(k, _)| *k == kunci) else {
+            return Some(nilai);
+        };
+        self.sambung_kanan(*awal)
+    }
+
+    fn sambung_kanan(&self, awal: usize) -> Option<Nilai> {
+        let mut rangkai = vec![nilai_dari(&self.kata[awal])];
+        let mut akhir = awal;
+        while let Some(i) = (0..self.kata.len()).find(|&i| {
+            let (a, k) = (&self.kata[akhir], &self.kata[i]);
+            let jarak = (k.kiri - a.kanan) / a.tinggi.min(k.tinggi);
+            i != akhir
+                && k.kiri > a.kiri
+                && (-0.5..1.2).contains(&jarak)
+                && (k.v_kiri - a.v_kanan).abs() < 0.5 * a.tinggi.min(k.tinggi)
+                && !self.label.iter().any(|(_, l, _)| *l == i)
+        }) {
+            rangkai.push(nilai_dari(&self.kata[i]));
+            akhir = i;
+        }
+        gabung(rangkai)
+    }
+
+    /// Seperti `ambil_berbaris`, tetapi tiap barisnya juga disambung ke kanan.
+    fn ambil_berbaris_utuh(&self, kunci: &str, label_berikut: &str) -> Option<Nilai> {
+        let nilai = self.ambil_sebaris(kunci)?;
+        let (Some((_, awal)), Some((_, akhir, _))) = (
+            self.pasangan.iter().find(|(k, _)| *k == kunci),
+            self.label.iter().find(|(k, _, _)| *k == label_berikut),
+        ) else {
+            return Some(nilai);
+        };
+        let (a, z) = (&self.kata[*awal], &self.kata[*akhir]);
+        let bawah = (0..self.kata.len()).filter(|&i| {
+            let k = &self.kata[i];
+            k.v_kiri > a.v_kiri + 0.5 * a.tinggi
+                && k.v_kiri < z.v_kanan - 0.5 * z.tinggi
+                && (k.kiri - a.kiri).abs() < 3.0 * a.tinggi
+                && !self.pasangan.iter().any(|(_, p)| *p == i)
+                && !self.label.iter().any(|(_, l, _)| *l == i)
+        });
+        gabung(std::iter::once(nilai).chain(bawah.filter_map(|i| self.sambung_kanan(i))))
+    }
+
     fn ada(&self, kunci: &str) -> bool {
         self.label.iter().any(|(k, _, _)| *k == kunci)
     }
@@ -585,6 +641,7 @@ fn baku(nilai: &str, daftar: &[&'static str]) -> Option<&'static str> {
 
 const TIDAK_TERBACA: &str = "tidak terbaca";
 const KOSONG_WAJAR: &str = "kosong atau tidak terbaca";
+const TIDAK_DI_FOTO: &str = "tidak ada di halaman yang difoto";
 const TIDAK_DITEMUKAN: &str = "tidak ditemukan";
 const RAGU: &str = "keyakinan rendah";
 const DIKOREKSI: &str = "ada huruf yang dikoreksi menjadi angka";
@@ -1817,6 +1874,324 @@ mod tests {
         );
         let rangka = d.field.iter().find(|f| f.nama == "Nomor Rangka").unwrap();
         assert_eq!(rangka.catatan, Some(DIKOREKSI));
+    }
+
+    /// Susunan STNK terbitan baru: label digabung, dan tanggal terpotong dua.
+    #[test]
+    fn stnk_label_gabungan() {
+        let stnk = |jenis_model: &str| {
+            urai(&[
+                t("NOMOR REGISTRASI", 0.0, 0.0),
+                t("D", 240.0, 0.0),
+                t("1846 QZB", 260.0, 0.0),
+                t("NAMA PEMILIK", 0.0, 40.0),
+                t("AGUS HERMAWAN", 240.0, 40.0),
+                t("NIK/NO. HP", 700.0, 40.0),
+                t("ALAMAT", 0.0, 80.0),
+                t("KP SUKAMAJU", 240.0, 80.0),
+                t("RT 002 RW", 360.0, 80.0),
+                t("005 CIMAHI", 240.0, 110.0),
+                t("MERK/TYPE", 0.0, 150.0),
+                t("TOYOTA/AVANZA 1.3 G M/T", 240.0, 150.0),
+                t("JENIS/MODEL", 0.0, 190.0),
+                t(jenis_model, 240.0, 190.0),
+                t("BAHAN BAKAR", 500.0, 190.0),
+                t("BENSIN", 700.0, 190.0),
+                t("TAHUN PEMBUATAN/PERAKITAN:", 0.0, 230.0),
+                t("2018/2019", 280.0, 230.0),
+                t("WARNA TNKB", 500.0, 230.0),
+                t("PUTIH", 700.0, 230.0),
+                t("WARNA KB", 0.0, 270.0),
+                t("HITAM METALIK", 240.0, 270.0),
+                t("NO REGISTRASI LAMA:", 500.0, 270.0),
+                t("ISI SILINDER/HP", 0.0, 310.0),
+                t("1329 CC", 240.0, 310.0),
+                t("NOMOR RANGKA/NIK", 0.0, 350.0),
+                t("MHKM5EA3JJK081562", 240.0, 350.0),
+                t("NOMOR MESIN", 0.0, 390.0),
+                t("1NRF408815", 240.0, 390.0),
+                t("NO. BPKB", 0.0, 430.0),
+                t("N08152647", 240.0, 430.0),
+                t("BERLAKU S/D", 0.0, 470.0),
+                t("25 Sep", 240.0, 470.0),
+                t("2029", 305.0, 470.0),
+            ])
+        };
+        let d = stnk("MINIBUS");
+        assert_eq!(d.jenis, Jenis::Stnk);
+        cek(
+            &d.field,
+            &[
+                ("Nomor Polisi", "D 1846 QZB"),
+                ("Nama Pemilik", "AGUS HERMAWAN"),
+                ("Alamat", "KP SUKAMAJU RT 002 RW 005 CIMAHI"),
+                ("Merk", "TOYOTA"),
+                ("Tipe", "AVANZA 1.3 G M/T"),
+                ("Jenis", ""),
+                ("Model", "MINIBUS"),
+                ("Tahun Pembuatan", "2018"),
+                ("Isi Silinder", "1329 CC"),
+                ("Nomor Rangka", "MHKM5EA3JJK081562"),
+                ("Nomor Mesin", "1NRF408815"),
+                ("Warna", "HITAM METALIK"),
+                ("Bahan Bakar", "BENSIN"),
+                ("Nomor BPKB", "N08152647"),
+                ("Warna TNKB", "PUTIH"),
+                ("Berlaku Sampai", "25-09-2029"),
+            ],
+        );
+        // Jenisnya memang tidak tercetak.
+        for f in &d.field {
+            assert!(!f.perlu_dicek(), "{}: {:?}", f.nama, f.catatan);
+        }
+        let motor = stnk("SEPEDA MOTOR");
+        cek(&motor.field, &[("Jenis", "SEPEDA MOTOR"), ("Model", "")]);
+        let lengkap = stnk("MB. PENUMPANG/MINIBUS");
+        cek(
+            &lengkap.field,
+            &[("Jenis", "MB. PENUMPANG"), ("Model", "MINIBUS")],
+        );
+    }
+
+    /// Terjemahan Inggris di bawah label BPKB, dengan huruf yang lebih kecil.
+    fn kecil(isi: &str, x: f32, y: f32) -> Teks {
+        let mut teks = t(isi, 0.0, 0.0);
+        teks.sudut = teks.sudut.map(|(a, b)| (x + 0.7 * a, y + 0.7 * b));
+        teks
+    }
+
+    /// Tiga foto dari satu BPKB: identitas kendaraan terbagi dua halaman, lalu faktur.
+    fn halaman_bpkb() -> [Vec<Teks>; 3] {
+        [
+            vec![
+                t("II. IDENTITAS KENDARAAN", 200.0, 0.0),
+                kecil("VEHICLE IDENTITY", 250.0, 24.0),
+                t("Nomor Registrasi", 0.0, 60.0),
+                kecil("Vehicle Registration Number", 0.0, 84.0),
+                t(": B 2719 KXR", 300.0, 60.0),
+                t("Warna TNKB", 0.0, 110.0),
+                kecil("Color of Vehicle Registration Number", 0.0, 134.0),
+                t(": PUTIH", 300.0, 110.0),
+                t("Merek", 0.0, 160.0),
+                kecil("Brand", 0.0, 184.0),
+                t("HONDA", 310.0, 160.0),
+                t("Tipe", 0.0, 210.0),
+                kecil("Type", 0.0, 234.0),
+                t("D1B02N26L2 A/T", 310.0, 210.0),
+                t("Jenis", 0.0, 260.0),
+                t("SEPEDA MOTOR", 310.0, 260.0),
+                t("Model", 0.0, 310.0),
+                kecil("Model", 0.0, 334.0),
+                t("SOLO", 310.0, 310.0),
+                t("Tahun Pembuatan", 0.0, 360.0),
+                t("2019", 310.0, 360.0),
+                t("Isi Silinder/Daya Listrik : 108,20 CC", 0.0, 410.0),
+            ],
+            vec![
+                t("No", 600.0, 0.0),
+                t("P-05318846", 630.0, 0.0),
+                t("II. IDENTITAS KENDARAAN", 200.0, 0.0),
+                t("Warna", 0.0, 60.0),
+                kecil("Color", 0.0, 84.0),
+                t("PUTIH", 400.0, 60.0),
+                t("10. Nomor Rangka/NIK/VIN:", 0.0, 110.0),
+                kecil("Vehicle Identification Number", 40.0, 134.0),
+                t("MH1JM8113KK284075", 400.0, 110.0),
+                t("11. Nomor Mesin", 0.0, 160.0),
+                kecil("Engine Number", 40.0, 184.0),
+                // Tercetak di bawah labelnya.
+                t("JM81E1285163", 90.0, 204.0),
+                t("12. Bahan Bakar/Sumber Energi :", 0.0, 260.0),
+                t("BENSIN", 400.0, 260.0),
+                t("13. Jumlah Sumbu", 0.0, 310.0),
+                t("2(DUA)", 400.0, 310.0),
+            ],
+            vec![
+                t("III. DOKUMEN PERSYARATAN REGISTRASI PERTAMA", 0.0, 0.0),
+                t("5. Nama APM/Importir :", 0.0, 60.0),
+                t("PT. CONTOH MOTOR", 400.0, 60.0),
+                t("7. Nomor Faktur", 0.0, 110.0),
+                t("FH/AB/123456/K", 400.0, 110.0),
+                t("dan Tanggal", 30.0, 140.0),
+                t("12 OKTOBER 2019", 400.0, 140.0),
+                t("8. Jenis dan Nomor", 0.0, 190.0),
+                t("Jenis Perubahan", 900.0, 60.0),
+                t("Pada Tanggal", 1200.0, 60.0),
+            ],
+        ]
+    }
+
+    #[test]
+    fn bpkb_halaman_terpisah() {
+        let d = halaman_bpkb().map(|teks| urai(&teks));
+        assert!(d.iter().all(|d| d.jenis == Jenis::Bpkb));
+        cek(
+            &d[0].field,
+            &[
+                ("Nomor Polisi", "B 2719 KXR"),
+                ("Merk", "HONDA"),
+                ("Tipe", "D1B02N26L2 A/T"),
+                ("Jenis", "SEPEDA MOTOR"),
+                ("Model", "SOLO"),
+                ("Tahun Pembuatan", "2019"),
+                ("Isi Silinder", "108,20 CC"),
+                ("Warna", ""),
+                ("Nomor Rangka", ""),
+            ],
+        );
+        cek(
+            &d[1].field,
+            &[
+                ("Warna", "PUTIH"),
+                ("Nomor Rangka", "MH1JM8113KK284075"),
+                ("Nomor Mesin", "JM81E1285163"),
+                ("Bahan Bakar", "BENSIN"),
+                ("Nomor BPKB", "P05318846"),
+                ("Jenis", ""),
+            ],
+        );
+        cek(
+            &d[2].field,
+            &[
+                ("Nomor Faktur", "FH/AB/123456/K"),
+                ("Tanggal Faktur", "12-10-2019"),
+                ("Nama Pemilik", ""),
+                ("Jenis", ""),
+            ],
+        );
+        // Yang tidak ikut terfoto bukan gagal baca.
+        for f in d.iter().flat_map(|d| &d.field) {
+            assert!(!f.perlu_dicek(), "{}: {:?}", f.nama, f.catatan);
+        }
+
+        let gabungan = gabung_bpkb(&d.map(|d| d.field));
+        let asal = |nama| gabungan.iter().find(|(_, f)| f.nama == nama).unwrap();
+        for (nama, halaman, nilai) in [
+            ("Nomor Polisi", 0, "B 2719 KXR"),
+            ("Nomor Rangka", 1, "MH1JM8113KK284075"),
+            ("Tanggal Faktur", 2, "12-10-2019"),
+        ] {
+            assert_eq!(asal(nama).0, halaman);
+            assert_eq!(asal(nama).1.nilai, nilai);
+        }
+        assert_eq!(asal("Alamat").1.nilai, "");
+        assert!(gabungan.iter().all(|(_, f)| !f.perlu_dicek()));
+    }
+
+    #[test]
+    fn bpkb_huruf_tidak_rata_bukan_terjemahan() {
+        let d = urai(&[
+            t("BUKU PEMILIK KENDARAAN BERMOTOR", 0.0, 0.0),
+            t("NOMOR REGISTRASI", 0.0, 40.0),
+            t("D 1846 QZB", 300.0, 40.0),
+            kecil("NAMA PEMILIK", 0.0, 64.0),
+            kecil("AGUS HERMAWAN", 300.0, 64.0),
+            t("MEREK", 0.0, 100.0),
+            t("TOYOTA", 300.0, 100.0),
+            t("TIPE", 0.0, 140.0),
+            t("AVANZA 1.3 G M/T", 300.0, 140.0),
+            t("MODEL", 0.0, 180.0),
+            kecil("Model", 0.0, 204.0),
+            t("MINIBUS", 300.0, 180.0),
+        ]);
+        cek(
+            &d.field,
+            &[
+                ("Nama Pemilik", "AGUS HERMAWAN"),
+                ("Merk", "TOYOTA"),
+                ("Model", "MINIBUS"),
+            ],
+        );
+    }
+    #[test]
+    fn bpkb_gagal_baca_dan_bertentangan_ditandai() {
+        let [mut depan, belakang, _] = halaman_bpkb();
+        depan.retain(|k| k.isi != "HONDA");
+        depan.push(t("P-05318848", 900.0, 0.0));
+        let halaman = [depan, belakang].map(|teks| urai(&teks).field);
+        assert!(catatan(&halaman[0], "Merk").is_some());
+        let gabungan: Vec<Field> = gabung_bpkb(&halaman).into_iter().map(|(_, f)| f).collect();
+        let dicek: Vec<&str> = gabungan
+            .iter()
+            .filter(|f| f.perlu_dicek())
+            .map(|f| f.nama)
+            .collect();
+        assert_eq!(dicek, ["Merk", "Nomor BPKB"]);
+    }
+
+    /// Kutipan yang isinya ikut diterjemahkan ke bahasa Inggris.
+    #[test]
+    fn akta_isi_dwibahasa() {
+        let d = urai(&[
+            t("Nomor Induk Kependudukan", 0.0, 0.0),
+            t("3273015907120004", 300.0, 0.0),
+            t("WARGA NEGARA INDONESIA", 200.0, 60.0),
+            t("NATIONALITY", 200.0, 90.0),
+            t("INDONESIA", 400.0, 88.0),
+            t("KUTIPAN AKTA KELAHIRAN", 200.0, 120.0),
+            t(
+                "Berdasarkan Akta Kelahiran Nomor 3273-LT-02082012-0011",
+                0.0,
+                200.0,
+            ),
+            t("By virtue of Birth Certificate Number", 0.0, 230.0),
+            t("menurut stbld", 0.0, 260.0),
+            t("in accordance with state gazette", 0.0, 290.0),
+            t("bahwa di", 0.0, 320.0),
+            t("BANDUNG", 100.0, 320.0),
+            t("pada tanggal", 400.0, 320.0),
+            t("SEMBILAN BELAS", 550.0, 320.0),
+            t("that in", 0.0, 350.0),
+            t("on date", 400.0, 350.0),
+            t("THE NINETEENTH OF", 550.0, 350.0),
+            t("JULI", 0.0, 380.0),
+            t("tahun", 100.0, 380.0),
+            t("DUA RIBU DUA BELAS", 200.0, 380.0),
+            t("telah lahir", 700.0, 380.0),
+            t("on year", 100.0, 410.0),
+            t("TWO THOUSAND AND TWELVE", 200.0, 410.0),
+            t("was born", 700.0, 410.0),
+            t("NABILA PUTRI GUNAWAN", 300.0, 440.0),
+            t("anak ke", 0.0, 480.0),
+            t(
+                "DUA, PEREMPUAN DARI AYAH HENDRA GUNAWAN DAN IBU DEWI SARI",
+                100.0,
+                480.0,
+            ),
+            t("child no", 0.0, 510.0),
+            t(
+                "SECOND, FEMALE FROM FATHER HENDRA GUNAWAN AND MOTHER DEWI SARI",
+                100.0,
+                510.0,
+            ),
+            t("Kutipan ini dikeluarkan DIKOTA BANDUNG", 300.0, 560.0),
+            t("The excerpt is issued", 300.0, 590.0),
+            t("pada tanggal DUA AGUSTUS", 300.0, 620.0),
+            t("on date", 300.0, 650.0),
+            t("THE SECOND OF AUGUST", 400.0, 650.0),
+            t("DUA RIBU DUA BELAS", 300.0, 680.0),
+            t("TWO THOUSAND'AND TWELVE", 300.0, 710.0),
+            t("Kepala DINAS KEPENDUDUKAN DAN", 300.0, 740.0),
+        ]);
+        assert_eq!(d.jenis, Jenis::Akta);
+        cek(
+            &d.field,
+            &[
+                ("Nama", "NABILA PUTRI GUNAWAN"),
+                ("Tempat Lahir", "BANDUNG"),
+                ("Tanggal Lahir", "19-07-2012"),
+                ("Anak Ke", "2"),
+                ("Nama Ayah", "HENDRA GUNAWAN"),
+                ("Nama Ibu", "DEWI SARI"),
+                ("Nomor Akta", "3273-LT-02082012-0011"),
+                ("Kewarganegaraan", "INDONESIA"),
+                ("Tempat Terbit", "KOTA BANDUNG"),
+                ("Tanggal Terbit", "02-08-2012"),
+            ],
+        );
+        for f in &d.field {
+            assert!(!f.perlu_dicek(), "{}: {:?}", f.nama, f.catatan);
+        }
     }
 
     #[test]
