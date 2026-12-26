@@ -1,6 +1,6 @@
 //! Satu mesin OCR untuk seluruh aplikasi, dipakai dari thread latar.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow};
@@ -20,17 +20,36 @@ pub struct Hasil {
 
 static MESIN: OnceLock<Result<Mutex<Mesin>, String>> = OnceLock::new();
 
-/// Mencari folder `models` di sebelah program, lalu di folder-folder induknya
-/// (saat pengembangan, program ada di target/release). Di macOS letaknya di
-/// Contents/Resources.
+/// Tempat yang boleh berisi folder `models`. Isinya termasuk pustaka yang ikut dijalankan,
+/// jadi folder induk lain tidak dicari: folder seperti `C:\` bisa ditulisi orang lain.
+fn calon_folder(program: &Path) -> Vec<PathBuf> {
+    let Some(folder) = program.parent() else {
+        return vec![];
+    };
+    let mut calon = vec![folder.join("models")];
+    // Parseindo.app/Contents/MacOS/parseindo
+    if folder.ends_with("Contents/MacOS") {
+        calon.extend(folder.parent().map(|f| f.join("Resources/models")));
+    }
+    // Saat pengembangan, program ada di target/release atau target/<sistem>/release.
+    if folder.ends_with("release") || folder.ends_with("debug") {
+        let target = folder.ancestors().skip(1).take(2);
+        calon.extend(
+            target
+                .filter(|f| f.ends_with("target"))
+                .filter_map(|f| Some(f.parent()?.join("models"))),
+        );
+    }
+    calon
+}
+
 fn folder_model() -> Result<PathBuf> {
-    let program = std::env::current_exe()?;
-    program
-        .ancestors()
-        .skip(1)
-        .flat_map(|f| [f.join("models"), f.join("Resources/models")])
+    calon_folder(&std::env::current_exe()?)
+        .into_iter()
         .find(|f| f.join(RUNTIME).exists())
-        .context("folder models tidak ditemukan di dekat program")
+        .context(
+            "folder models tidak ada di sebelah program. Ekstrak semua isi paketnya, lalu coba lagi",
+        )
 }
 
 fn mesin() -> Result<&'static Mutex<Mesin>> {
@@ -75,4 +94,36 @@ fn kerjakan(sumber: &Sumber) -> Result<Hasil> {
         peringatan: mutu::peringatan(&gambar, &teks),
         halaman,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_hanya_dicari_di_sebelah_program() {
+        let calon = |p: &str| calon_folder(Path::new(p));
+        assert_eq!(
+            calon("/unduhan/Parseindo/parseindo"),
+            [Path::new("/unduhan/Parseindo/models")]
+        );
+        assert_eq!(
+            calon("/Applications/Parseindo.app/Contents/MacOS/parseindo"),
+            [
+                Path::new("/Applications/Parseindo.app/Contents/MacOS/models"),
+                Path::new("/Applications/Parseindo.app/Contents/Resources/models"),
+            ]
+        );
+        assert_eq!(
+            calon("/kode/target/release/parseindo"),
+            [
+                Path::new("/kode/target/release/models"),
+                Path::new("/kode/models"),
+            ]
+        );
+        assert_eq!(
+            calon("/kode/target/x86_64-unknown-linux-gnu/release/parseindo").last(),
+            Some(&PathBuf::from("/kode/models"))
+        );
+    }
 }
