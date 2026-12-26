@@ -1,17 +1,21 @@
 //! Asal gambar yang dibaca: file foto, atau satu halaman PDF.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use flate2::read::ZlibDecoder;
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
-use image::RgbImage;
 use image::codecs::jpeg::JpegEncoder;
+use image::{ImageFormat, RgbImage};
+use oar_ocr::utils::load_image_from_memory;
 
-use crate::{muat_gambar, tanpa_panik};
+use crate::tanpa_panik;
 
 pub const EKSTENSI_GAMBAR: [&str; 5] = ["jpg", "jpeg", "png", "webp", "bmp"];
 
@@ -20,6 +24,16 @@ pub const EKSTENSI_GAMBAR: [&str; 5] = ["jpg", "jpeg", "png", "webp", "bmp"];
 const SISI_PANJANG: f32 = 3000.0;
 
 const RUSAK: &str = "PDF ini tidak bisa dibaca.";
+
+const FOTO_MAKS: u64 = 128 * 1024 * 1024;
+const PDF_MAKS: u64 = 512 * 1024 * 1024;
+
+/// Batas isi satu aliran data PDF setelah dibongkar. Halaman A4 600 DPI berwarna sekitar
+/// 100 MB; PDF 1 MB yang sengaja dibuat jahat bisa membengkak seribu kali lipat.
+const BONGKAR_MAKS: usize = 256 * 1024 * 1024;
+
+/// Batas waktu membuka PDF atau merender satu halamannya.
+const WAKTU_MAKS: Duration = Duration::from_secs(60);
 
 fn ekstensi(path: &Path) -> String {
     path.extension()
@@ -49,7 +63,8 @@ impl Sumber {
         if !pdf(path) {
             return Ok(vec![Sumber::Foto(path.to_owned())]);
         }
-        let pdf = Arc::new(BerkasPdf::buka(path)?);
+        let path = path.to_owned();
+        let pdf = Arc::new(dengan_batas(WAKTU_MAKS, move || BerkasPdf::buka(&path))?);
         Ok((0..pdf.jumlah())
             .map(|i| Sumber::Halaman(pdf.clone(), i))
             .collect())
@@ -57,10 +72,107 @@ impl Sumber {
 
     pub fn muat(&self) -> Result<RgbImage> {
         match self {
-            Sumber::Foto(path) => muat_gambar(path).context("gambar tidak bisa dibuka"),
-            Sumber::Halaman(pdf, i) => pdf.gambar(*i),
+            Sumber::Foto(path) => {
+                let (_, isi) = baca_foto(path)?;
+                load_image_from_memory(&isi).context("gambar tidak bisa dibuka")
+            }
+            Sumber::Halaman(pdf, i) => {
+                let (pdf, i) = (pdf.clone(), *i);
+                dengan_batas(WAKTU_MAKS, move || pdf.gambar(i))
+            }
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatFoto {
+    Jpeg,
+    Png,
+    Webp,
+    Bmp,
+}
+
+/// Membaca file foto. Jenisnya ditentukan dari isi, bukan dari nama file, supaya file lain
+/// yang dinamai .jpg ditolak.
+pub fn baca_foto(path: &Path) -> Result<(FormatFoto, Vec<u8>)> {
+    let isi = baca_file(path, FOTO_MAKS).context("gambar tidak bisa dibuka")?;
+    let format = match image::guess_format(&isi) {
+        Ok(ImageFormat::Jpeg) => FormatFoto::Jpeg,
+        Ok(ImageFormat::Png) => FormatFoto::Png,
+        Ok(ImageFormat::WebP) => FormatFoto::Webp,
+        Ok(ImageFormat::Bmp) => FormatFoto::Bmp,
+        _ => bail!("Isi file ini bukan foto JPG, PNG, WEBP, atau BMP."),
+    };
+    Ok((format, isi))
+}
+
+fn baca_file(path: &Path, maks: u64) -> Result<Vec<u8>> {
+    // Pipa bernama bisa membuat pembacaan menunggu selamanya.
+    ensure!(std::fs::metadata(path)?.is_file(), "bukan file biasa");
+    let mut isi = vec![];
+    std::fs::File::open(path)?
+        .take(maks + 1)
+        .read_to_end(&mut isi)?;
+    ensure!(
+        isi.len() as u64 <= maks,
+        "ukurannya lebih dari {} MB",
+        maks / 1024 / 1024
+    );
+    Ok(isi)
+}
+
+/// Menjalankan `kerja` di thread sendiri. Thread yang macet tidak bisa dihentikan, tetapi
+/// antreannya tetap bisa lanjut ke berkas berikutnya.
+fn dengan_batas<T: Send + 'static>(
+    lama: Duration,
+    kerja: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let (kirim, terima) = mpsc::channel();
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let _ = kirim.send(kerja());
+        })?;
+    terima.recv_timeout(lama).unwrap_or_else(|e| {
+        Err(match e {
+            mpsc::RecvTimeoutError::Timeout => {
+                anyhow!("PDF ini terlalu lama dibuka, jadi dilewati.")
+            }
+            mpsc::RecvTimeoutError::Disconnected => anyhow!(RUSAK),
+        })
+    })
+}
+
+/// Ada aliran data terkompresi yang isinya melebihi `maks`. Pustaka PDF membongkar semuanya
+/// ke memori tanpa batas, jadi harus diperiksa sebelumnya.
+fn membengkak(pdf: &[u8], maks: usize) -> bool {
+    const KATA: &[u8] = b"stream";
+    let mut penyangga = vec![0; 64 * 1024];
+    let mut awal = 0;
+    while let Some(i) = pdf[awal..].windows(KATA.len()).position(|w| w == KATA) {
+        let posisi = awal + i;
+        awal = posisi + KATA.len();
+        if pdf[..posisi].ends_with(b"end") {
+            continue;
+        }
+        let isi = pdf[awal..].strip_prefix(b"\r").unwrap_or(&pdf[awal..]);
+        let isi = isi.strip_prefix(b"\n").unwrap_or(isi);
+        // Kepala zlib: metode 8, dan dua byte pertamanya kelipatan 31.
+        let zlib = matches!(isi, [a, b, ..]
+            if a & 0x0f == 8 && u16::from_be_bytes([*a, *b]).is_multiple_of(31));
+        if !zlib {
+            continue;
+        }
+        let mut pembongkar = ZlibDecoder::new(isi);
+        let mut jumlah = 0;
+        while let Ok(n @ 1..) = pembongkar.read(&mut penyangga) {
+            jumlah += n;
+            if jumlah > maks {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Gambar halaman untuk ditampilkan; jauh lebih kecil daripada piksel mentahnya.
@@ -74,7 +186,11 @@ pub struct BerkasPdf(Pdf);
 
 impl BerkasPdf {
     pub fn buka(path: &Path) -> Result<Self> {
-        let isi = std::fs::read(path).context("PDF tidak bisa dibuka")?;
+        let isi = baca_file(path, PDF_MAKS).context("PDF tidak bisa dibuka")?;
+        ensure!(
+            !membengkak(&isi, BONGKAR_MAKS),
+            "PDF ini berisi data yang terlalu besar untuk dibuka."
+        );
         let pdf = match tanpa_panik(RUSAK, || Pdf::new(isi))? {
             Ok(pdf) => pdf,
             Err(LoadPdfError::Decryption(_)) => {
@@ -193,5 +309,61 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let pesan = hasil.err().unwrap().to_string();
         assert!(pesan.contains("rusak"), "{pesan}");
+    }
+
+    fn sementara(nama: &str, isi: &[u8]) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("parseindo-{}-{nama}", std::process::id()));
+        std::fs::write(&path, isi).unwrap();
+        path
+    }
+
+    #[test]
+    fn svg_yang_dinamai_jpg_ditolak() {
+        // SVG bisa memuat file lain atau alamat jaringan, jadi tidak boleh lolos ke layar.
+        let path = sementara(
+            "palsu.jpg",
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="\\server\a.png"/></svg>"#,
+        );
+        let (foto, muat) = (baca_foto(&path), Sumber::Foto(path.clone()).muat());
+        std::fs::remove_file(&path).unwrap();
+        assert!(foto.unwrap_err().to_string().contains("bukan foto"));
+        assert!(muat.is_err());
+    }
+
+    #[test]
+    fn jenis_foto_dilihat_dari_isinya() {
+        let mut png = std::io::Cursor::new(vec![]);
+        RgbImage::new(4, 3)
+            .write_to(&mut png, ImageFormat::Png)
+            .unwrap();
+        let path = sementara("sebenarnya-png.jpg", png.get_ref());
+        let (foto, muat) = (baca_foto(&path), Sumber::Foto(path.clone()).muat());
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(foto.unwrap().0, FormatFoto::Png);
+        assert_eq!(muat.unwrap().dimensions(), (4, 3));
+    }
+
+    #[test]
+    fn aliran_pdf_yang_membengkak_dikenali() {
+        use std::io::Write;
+        let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::best());
+        z.write_all(&vec![b' '; 1_000_000]).unwrap();
+        let isi = z.finish().unwrap();
+        for baris in [&b"\n"[..], b"\r\n"] {
+            let pdf = [b"<</Length 9>>stream", baris, &isi, b"\nendstream"].concat();
+            assert!(membengkak(&pdf, 999_999));
+            assert!(!membengkak(&pdf, 1_000_000));
+        }
+        assert!(!membengkak(&contoh(), 10));
+    }
+
+    #[test]
+    fn pekerjaan_yang_macet_dilewati() {
+        let macet = dengan_batas(Duration::from_millis(20), || {
+            std::thread::sleep(Duration::from_secs(2));
+            Ok(())
+        });
+        assert!(macet.unwrap_err().to_string().contains("terlalu lama"));
+        assert_eq!(dengan_batas(WAKTU_MAKS, || Ok(7)).unwrap(), 7);
     }
 }

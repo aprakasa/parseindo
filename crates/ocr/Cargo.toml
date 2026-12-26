@@ -14,6 +14,7 @@ oar-ocr = { version = "=0.12.0", default-features = false, features = ["simd"] }
 # Memuat ONNX Runtime saat jalan; versinya harus sama dengan yang dipakai oar-ocr.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 image = "0.25"
+flate2 = "1"
 anyhow = "1"
 regex = "1"
 strsim = "0.11"

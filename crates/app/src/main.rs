@@ -1,13 +1,13 @@
 // Tanpa jendela konsol di versi rilis.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gambar;
 mod mesin;
 mod salin;
 mod tema;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use gpui_kit::base::StyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -24,6 +24,7 @@ use gpui_kit::*;
 use parseindo_ocr::dokumen::{Field, Jenis};
 use parseindo_ocr::sumber::{self, Sumber};
 
+use gambar::Gambar;
 use mesin::Hasil;
 use salin::{sel_excel, tabel_excel, tabel_kk};
 use tema::{Tema, warna_peringatan};
@@ -61,7 +62,7 @@ struct Berkas {
     asal: usize,
     nama: SharedString,
     /// Kosong untuk halaman PDF yang belum diproses.
-    gambar: Option<ImageSource>,
+    gambar: Option<Gambar>,
     /// Pekerjaan yang belum dimulai.
     tugas: Option<Tugas>,
     status: Status,
@@ -165,7 +166,7 @@ impl Aplikasi {
                 id,
                 asal: id,
                 nama: nama.into(),
-                gambar: foto.then(|| path.into()),
+                gambar: foto.then_some(Gambar::Foto(path)),
                 status: if tugas.is_some() {
                     Status::Antre
                 } else {
@@ -305,7 +306,7 @@ impl Aplikasi {
                 .collect()
         };
         if let Some(isi) = halaman {
-            berkas.gambar = Some(Arc::new(Image::from_bytes(ImageFormat::Jpeg, isi)).into());
+            berkas.gambar = Some(Gambar::halaman(isi));
         }
         berkas.status = match hasil {
             Ok(h) => Status::Selesai {
@@ -327,7 +328,7 @@ impl Aplikasi {
             return;
         };
         if let Some(g) = self.berkas.remove(i).gambar {
-            g.remove_asset(cx);
+            g.lepas(cx);
         }
         if i == self.terpilih {
             self.tampil_teks = false;
@@ -504,7 +505,7 @@ impl Aplikasi {
                                 // Gambar dokumen ikut dibuang dari memori.
                                 for b in app.berkas.drain(..) {
                                     if let Some(g) = b.gambar {
-                                        g.remove_asset(cx);
+                                        g.lepas(cx);
                                     }
                                 }
                                 app.terpilih = 0;
@@ -676,8 +677,8 @@ impl Aplikasi {
                         .items_center()
                         .justify_center()
                         // Tinggi mengikuti rasio gambar.
-                        .when_some(berkas.gambar.clone(), |s, g| {
-                            s.child(img(g).flex_none().w(lebar * self.zoom))
+                        .when_some(berkas.gambar.as_ref(), |s, g| {
+                            s.child(img(g.sumber()).flex_none().w(lebar * self.zoom))
                         })
                         .overflow_scrollbar()
                         // Posisi gulir tersendiri untuk tiap berkas.
