@@ -797,7 +797,7 @@ impl Aplikasi {
                             isian
                                 .iter()
                                 .enumerate()
-                                .map(|(i, f)| baris_isian(f, id * 1000 + i, cx)),
+                                .map(|(i, f)| baris_isian(f, f.nama.into(), id * 1000 + i, cx)),
                         )
                         .children(anggota.iter().enumerate().map(|(n, a)| {
                             v_flex()
@@ -811,11 +811,11 @@ impl Aplikasi {
                                         .font_semibold()
                                         .child(format!("Anggota {} dari {}", n + 1, anggota.len())),
                                 )
-                                .children(
-                                    a.iter().enumerate().map(|(i, f)| {
-                                        baris_isian(f, id * 1000 + (n + 1) * 30 + i, cx)
-                                    }),
-                                )
+                                .children(a.iter().enumerate().map(|(i, f)| {
+                                    // Tanpa nomornya, semua anggota terdengar sama di pembaca layar.
+                                    let nama = format!("{} anggota {}", f.nama, n + 1);
+                                    baris_isian(f, nama.into(), id * 1000 + (n + 1) * 30 + i, cx)
+                                }))
                         }))
                 };
                 v_flex()
@@ -886,7 +886,8 @@ fn terpilih_setelah_buang(terpilih: usize, dibuang: usize, sisa: usize) -> usize
 }
 
 /// Satu baris: label, kotak isian, tombol salin, dan alasan bila perlu dicek.
-fn baris_isian(f: &Isian, id: usize, cx: &App) -> impl IntoElement + use<> {
+/// `nama` dibacakan oleh pembaca layar.
+fn baris_isian(f: &Isian, nama: SharedString, id: usize, cx: &App) -> impl IntoElement + use<> {
     let input = f.input.clone();
     v_flex()
         .gap_0p5()
@@ -901,10 +902,15 @@ fn baris_isian(f: &Isian, id: usize, cx: &App) -> impl IntoElement + use<> {
                         .text_color(cx.theme().muted_foreground)
                         .child(f.nama),
                 )
-                .child(div().flex_1().min_w_0().child(Input::new(&f.input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(&f.input).small().aria_label(nama.clone())),
+                )
                 .child(
                     Clipboard::new(("salin", id))
-                        .accessibility_label(format!("Salin {}", f.nama))
+                        .accessibility_label(format!("Salin {nama}"))
                         .value_fn(move |_, cx| input.read(cx).value()),
                 ),
         )
