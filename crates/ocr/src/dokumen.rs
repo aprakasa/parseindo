@@ -2208,4 +2208,52 @@ mod tests {
         assert_eq!(d.jenis, Jenis::Lain);
         assert!(d.field.is_empty());
     }
+
+    #[test]
+    fn bpjs_label_faskes_pendek() {
+        let faskes = |baris: &[Teks]| {
+            let mut teks = vec![
+                t("Kartu Indonesia Sehat", 0.0, 0.0),
+                t("Nomor Kartu", 0.0, 60.0),
+                t(": 0001234567890", 300.0, 60.0),
+                t("Nama", 0.0, 90.0),
+                t(": SITI RAHAYU", 300.0, 90.0),
+                t("Tanggal Lahir", 0.0, 150.0),
+                t(": 15-08-1990", 300.0, 150.0),
+                t("NIK", 0.0, 180.0),
+                t(": 3273015508900003", 300.0, 180.0),
+            ];
+            teks.extend_from_slice(baris);
+            let d = urai(&teks);
+            assert_eq!(d.jenis, Jenis::Bpjs);
+            let f = d.field.iter().find(|f| f.nama == "Faskes Tingkat I");
+            f.unwrap().clone()
+        };
+        let nilai = |baris: &[Teks]| faskes(baris).nilai;
+        let klinik = t("Klinik Melati Sehat", 300.0, 210.0);
+        for label in [
+            "Faskes",
+            "Faskes :",
+            "Faskcs",
+            "Faskes Tingkat l",
+            "Faskes Tk. 1",
+        ] {
+            let baris = [t(label, 0.0, 210.0), klinik.clone()];
+            assert_eq!(nilai(&baris), "Klinik Melati Sehat", "{label}");
+        }
+        for menempel in ["Faskes : Klinik Melati Sehat", "Faskes Klinik Melati Sehat"] {
+            assert_eq!(nilai(&[t(menempel, 0.0, 210.0)]), "Klinik Melati Sehat");
+        }
+        let gigi = [
+            t("Faskes", 0.0, 210.0),
+            klinik.clone(),
+            t("Faskes Gigi", 0.0, 240.0),
+            t("Klinik Gigi Mawar", 300.0, 240.0),
+        ];
+        assert_eq!(nilai(&gigi), "Klinik Melati Sehat");
+        // Labelnya terbaca, tetapi isinya tidak.
+        let kosong = faskes(&[t("Faskes", 0.0, 210.0)]);
+        assert_eq!(kosong.nilai, "");
+        assert_eq!(kosong.catatan, Some(TIDAK_TERBACA));
+    }
 }

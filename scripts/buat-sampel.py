@@ -190,6 +190,22 @@ def bpjs():
         330, "arial.ttf", "arialbd.ttf", 56)
 
 
+def bpjs_cetak():
+    """Kartu yang dicetak sendiri dari aplikasi: alamat dua baris, dan labelnya hanya "Faskes"."""
+    label = [(264, "Nomor Kartu"), (300, "Nama"), (336, "Alamat"), (400, "Tanggal Lahir"),
+             (434, "NIK"), (468, "Faskes")]
+    nilai = [(264, "0001284519937"), (300, "SITI RAHAYU WULANDARI"), (336, "JL.CIHAMPELAS NO.160B RT 003/005 CIPAGANTI"),
+             (365, "COBLONG, KOTA BANDUNG"), (400, "15-08-1990"), (434, "3273015508900003"),
+             (468, "Klinik Melati Sehat")]
+    syarat = [(514, "Syarat dan Ketentuan:"), (536, "1. Kartu Peserta harap dibawa ketika berobat."),
+              (558, "BPJS Kesehatan Care Center 165")]
+    return polos((1050, 660), (238, 244, 240), [
+        (269, 60, "Kartu Indonesia Sehat", "arialbd.ttf", 44)]
+        + [(102, y, teks, "arial.ttf", 25) for y, teks in label]
+        + [(327, y, teks, "arial.ttf", 25) for y, teks in nilai]
+        + [(102, y, teks, "arial.ttf", 18) for y, teks in syarat])
+
+
 def periksa(isi):
     nilai = lambda c: 0 if c == "<" else int(c, 36)
     return str(sum(nilai(c) * [7, 3, 1][i % 3] for i, c in enumerate(isi)) % 10)
@@ -425,7 +441,7 @@ def main():
                                  ("bpkb", bpkb), ("npwp", npwp), ("bpjs", bpjs), ("paspor", paspor),
                                  ("akta", akta), ("akta2", akta2),
                                  ("kk-dua-baris", kk_dua_baris), ("npwp-perorangan", npwp_perorangan),
-                                 ("npwp-badan", npwp_badan),
+                                 ("npwp-badan", npwp_badan), ("bpjs-cetak", bpjs_cetak),
                                  ("npwp-tanpa16", npwp_tanpa16)]):
         img, harapan = buat()
         acak = random.Random(100 + i)

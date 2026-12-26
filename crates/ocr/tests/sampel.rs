@@ -345,6 +345,25 @@ fn npwp_terbitan_baru_tanpa_nomor_16_digit() {
 }
 
 #[test]
+fn bpjs_cetak_sendiri() {
+    uji(
+        "bpjs-cetak",
+        Jenis::Bpjs,
+        &[
+            ("Nomor Kartu", "0001284519937"),
+            ("Nama", "SITI RAHAYU WULANDARI"),
+            ("NIK", "3273015508900003"),
+            ("Tanggal Lahir", "15-08-1990"),
+            (
+                "Alamat",
+                "JL.CIHAMPELAS NO.160B RT 003/005 CIPAGANTI COBLONG, KOTA BANDUNG",
+            ),
+            ("Faskes Tingkat I", "Klinik Melati Sehat"),
+        ],
+    );
+}
+
+#[test]
 fn bpjs() {
     uji(
         "bpjs",

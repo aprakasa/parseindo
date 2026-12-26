@@ -70,9 +70,9 @@ meragukan ditandai "Perlu dicek", tetapi salah baca pada nama dan alamat tidak s
 ketahuan. **Cocokkan selalu dengan gambarnya sebelum dipakai.**
 
 - Parser KK dan paspor baru diuji dengan masing-masing satu dokumen asli terbitan lama.
-- Parser akta, STNK, BPKB, NPWP, dan BPJS sejauh ini baru diuji dengan
-  dokumen fiktif. Laporan dari dokumen asli sangat membantu (lihat
-  [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
+- Parser NPWP terbitan baru diuji dengan tiga dokumen asli, dan BPJS dengan satu. NPWP lama,
+  akta, STNK, dan BPKB sejauh ini baru diuji dengan dokumen fiktif. Laporan dari dokumen
+  asli sangat membantu (lihat [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
 - Angka Romawi di alamat kadang salah baca ("III" menjadi "II").
 - Tulisan tangan dan foto HEIC belum didukung.
 

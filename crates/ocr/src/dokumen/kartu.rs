@@ -277,6 +277,22 @@ pub(super) fn kenali_bpjs(kata: &[Kata]) -> bool {
     })
 }
 
+/// Kartu cetak digital hanya menulis "Faskes". Labelnya dipanjangkan supaya sama dengan
+/// kartu lain; "Faskes Gigi" dibiarkan, karena itu tempat yang berbeda.
+fn panjangkan_faskes(isi: &str) -> Option<String> {
+    let isi = isi.trim_start();
+    let akhir = isi.find([' ', ':']).unwrap_or(isi.len());
+    let (label, sisa) = isi.split_at(akhir);
+    let sisa = bersih(sisa);
+    let lanjutan = inti(sisa);
+    let lain = berawalan(sisa, "TINGKAT")
+        || ["TK", "GIGI", "DOKTERGIGI", "DRG"]
+            .iter()
+            .any(|l| lanjutan.starts_with(l));
+    (!lain && normalized_levenshtein(&inti(label), "FASKES") >= 0.8)
+        .then(|| format!("Faskes Tingkat I: {sisa}"))
+}
+
 pub(super) fn urai_bpjs(kata: &[Kata]) -> Vec<Field> {
     const LABEL: DaftarLabel = &[
         ("nomor", &["Nomor Kartu", "No. Kartu"]),
@@ -289,6 +305,13 @@ pub(super) fn urai_bpjs(kata: &[Kata]) -> Vec<Field> {
             &["Faskes Tingkat I", "Faskes Tingkat 1", "Faskes Tk. I"],
         ),
     ];
+    let mut kata = kata.to_vec();
+    for k in &mut kata {
+        if let Some(isi) = panjangkan_faskes(&k.isi) {
+            k.isi = isi;
+        }
+    }
+    let kata = &kata[..];
     let tabel = Tabel::bebas(kata, LABEL);
     let semua = || kata.iter().map(nilai_dari);
     let mut nik = field_nomor(
@@ -308,7 +331,7 @@ pub(super) fn urai_bpjs(kata: &[Kata]) -> Vec<Field> {
         field("Nama", tabel.ambil("nama")),
         nik,
         lahir,
-        field("Alamat", tabel.ambil_berbaris("alamat", "lahir")),
+        field_alamat(tabel.ambil_berbaris("alamat", "lahir")),
         field("Faskes Tingkat I", tabel.ambil("faskes")),
     ];
     let boleh = [
