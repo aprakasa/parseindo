@@ -9,7 +9,7 @@ langsung ke Excel. Semua diproses di komputer Anda.
 *Offline OCR for Indonesian identity and vehicle documents. Drop a photo or PDF, get
 structured fields ready to copy. Nothing leaves your computer.*
 
-![Kartu Keluarga contoh yang sudah diurai](docs/tangkapan-layar.png)
+![Kartu Keluarga contoh yang sudah diurai, dalam tema terang dan gelap](docs/tangkapan-layar.png)
 
 ## Dokumen yang diurai
 
@@ -65,13 +65,17 @@ Butuh RAM 4 GB ke atas (8 GB disarankan). Mac dengan prosesor Intel tidak diduku
 ONNX Runtime tidak lagi menyediakannya. Paket Linux terakhir ada di versi 0.1.4 dan tidak
 diperbarui lagi.
 
+Versi yang terpasang dan tautan ke versi terbaru ada di tombol ⓘ di kanan atas (mulai 0.2.0).
+Aplikasinya tidak memeriksa versi baru sendiri.
+
 Sejauh ini aplikasinya baru dicoba langsung di Windows x64. Di macOS, aplikasinya sudah bisa
 dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows ARM64 belum pernah
 dijalankan.
 
 ## Privasi
 
-- Tidak ada akses internet, telemetri, atau akun.
+- Tidak ada akses internet, telemetri, atau akun. Tautan di dialog Tentang dibuka oleh browser
+  Anda, dan hanya bila diklik.
 - Isi dokumen hanya ada di memori selama aplikasi terbuka dan tidak ditulis ke disk.
 - Hasil berkas yang dibuang dari daftar tetap diingat sampai aplikasi ditutup, supaya tidak
   dibaca ulang bila ditambahkan lagi.
