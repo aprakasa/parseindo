@@ -622,15 +622,47 @@ fn tanggal_bulan(teks: &str) -> Option<String> {
         .then(|| format!("{hari:02}-{bulan:02}-{tahun}"))
 }
 
+/// Tanggal yang tercetak di halaman data, dengan bulan berupa huruf atau angka.
+fn tanggal_cetak(teks: &str) -> Option<String> {
+    tanggal_bulan(teks).or_else(|| cari_tanggal(teks).map(|t| t.isi))
+}
+
+/// "31-12-2020" menjadi "20201231", supaya bisa dibandingkan.
+fn urut(tanggal: &str) -> String {
+    tanggal.split('-').rev().collect()
+}
+
+/// Tanggal penerbitan sebaris dengan masa berlaku, yang sudah pasti dari kode bawah. Jadi masih
+/// bisa dikenali bila labelnya salah baca, yang sering terjadi pada gambar kecil. Ikut
+/// mengembalikan apakah masa berlaku yang tercetak ditemukan.
+fn terbit_sebaris(kata: &[Kata], lahir: &str, berlaku: &str) -> (bool, Option<Nilai>) {
+    let tanggal: Vec<(&Kata, String)> = kata
+        .iter()
+        .filter_map(|k| Some((k, tanggal_cetak(&k.isi)?)))
+        .collect();
+    let Some((acuan, _)) = tanggal.iter().find(|(_, t)| t == berlaku) else {
+        return (false, None);
+    };
+    let mut calon = tanggal.iter().filter(|(k, t)| {
+        (k.v() - acuan.v()).abs() < 0.8 * acuan.tinggi
+            && urut(lahir) < urut(t)
+            && urut(t) < urut(berlaku)
+    });
+    let nilai = match (calon.next(), calon.next()) {
+        (Some((k, _)), None) => Some(nilai_dari(k)),
+        _ => None,
+    };
+    (true, nilai)
+}
+
 /// Tanggal penerbitan tidak ada di kode bawah, jadi dicocokkan dengan masa berlakunya.
 fn tanggal_terbit(nilai: Option<Nilai>, berlaku: &str) -> Field {
     let mut f = field("Tanggal Terbit", nilai);
     if f.nilai.is_empty() {
         return f;
     }
-    match tanggal_bulan(&f.nilai).or_else(|| cari_tanggal(&f.nilai).map(|t| t.isi)) {
+    match tanggal_cetak(&f.nilai) {
         Some(t) => {
-            let urut = |t: &str| t.split('-').rev().collect::<String>();
             if urut(&t) >= urut(berlaku) {
                 f.catatan = Some("tidak cocok dengan masa berlaku");
             }
@@ -774,12 +806,18 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
         "IDN" => "INDONESIA".to_owned(),
         lain => lain.to_owned(),
     };
+    let lahir = tanggal(13..19, true);
     let berlaku = tanggal(21..27, false);
     let (label_tempat, tempat) = di_bawah(kata, &["TEMPATLAHIR", "PLACEOFBIRTH"]);
     let (label_terbit, terbit) = di_bawah(
         kata,
         &["TGLPENGELUARAN", "TANGGALPENGELUARAN", "DATEOFISSUE"],
     );
+    let (ada_berlaku, sebaris) = terbit_sebaris(kata, &lahir, &berlaku);
+    let terbit = match terbit {
+        Some(n) if tanggal_cetak(&n.isi).is_some() => Some(n),
+        lain => sebaris.or(lain),
+    };
     let (label_kantor, kantor) = di_bawah(kata, &["KANTORYANGMENGELUARKAN", ISSUING_OFFICE]);
     // Dua nomor ini hanya ada di paspor Indonesia.
     let (label_registrasi, registrasi) = di_bawah(kata, &["REGNO", "NOREG"]);
@@ -790,10 +828,7 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
         nama,
         field("Kewarganegaraan", nilai(warga)),
         field("Tempat Lahir", tempat),
-        periksa(
-            field("Tanggal Lahir", nilai(tanggal(13..19, true))),
-            lahir_sah,
-        ),
+        periksa(field("Tanggal Lahir", nilai(lahir)), lahir_sah),
         field("Jenis Kelamin", nilai(kelamin.to_owned())),
         tanggal_terbit(terbit, &berlaku),
         periksa(field("Berlaku Hingga", nilai(berlaku)), berlaku_sah),
@@ -805,7 +840,7 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
     ];
     let boleh = [
         ("Tempat Lahir", label_tempat),
-        ("Tanggal Terbit", label_terbit),
+        ("Tanggal Terbit", label_terbit || ada_berlaku),
         ("Kantor Penerbit", label_kantor),
         ("Nomor Registrasi", label_registrasi),
         ("NIKIM", label_nikim),

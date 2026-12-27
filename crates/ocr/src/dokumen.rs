@@ -2337,6 +2337,22 @@ mod tests {
         hilang.retain(|k| !matches!(k.isi.as_str(), "BANDUNG" | "JAKARTA"));
         assert_eq!(catatan(&hilang, "Tempat Lahir"), Some(TIDAK_TERBACA));
         assert_eq!(catatan(&hilang, "Kantor Penerbit"), Some(TIDAK_TERBACA));
+        // Label tanggal terbit terpotong atau hilang, seperti pada screenshot kecil.
+        let terbit = |label: Option<Teks>, buang: &str| {
+            let mut teks = teks.to_vec();
+            teks.retain(|k| !k.isi.starts_with("TGLPENGELUARAN") && k.isi != buang);
+            teks.extend(label);
+            let f = urai(&teks).field;
+            let f = f.iter().find(|f| f.nama == "Tanggal Terbit").unwrap();
+            (f.nilai.clone(), f.catatan)
+        };
+        let benar = ("22-03-2021".to_owned(), None);
+        let potongan = t("RAN/DATEOFISSUE", 560.0, 300.0);
+        assert_eq!(terbit(Some(potongan), ""), benar);
+        assert_eq!(terbit(Some(t("DATE OFISSUE", 560.0, 300.0)), ""), benar);
+        assert_eq!(terbit(None, ""), benar);
+        let kosong = (String::new(), Some(TIDAK_TERBACA));
+        assert_eq!(terbit(None, "22 MAR 2021"), kosong);
         // Nomor yang terpisah dari labelnya, yang salah baca, dan yang labelnya tidak ada.
         let nikim = |ganti: &[Teks]| {
             let mut teks = teks.to_vec();
