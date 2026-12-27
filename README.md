@@ -26,7 +26,7 @@ structured fields ready to copy. Nothing leaves your computer.*
 
 Dokumen lain tetap dibaca dan ditampilkan sebagai teks per baris.
 
-Format masukan: JPG, PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
+Format masukan: JPG (termasuk `.jfif`), PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
 
 ### BPKB dengan beberapa foto
 

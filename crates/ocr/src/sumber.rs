@@ -18,7 +18,8 @@ use oar_ocr::utils::load_image_from_memory;
 
 use crate::tanpa_panik;
 
-pub const EKSTENSI_GAMBAR: [&str; 5] = ["jpg", "jpeg", "png", "webp", "bmp"];
+/// "jfif" adalah JPG biasa; browser di Windows sering menyimpannya dengan nama itu.
+pub const EKSTENSI_GAMBAR: [&str; 6] = ["jpg", "jpeg", "jfif", "png", "webp", "bmp"];
 
 /// Sisi terpanjang hasil render, sekitar 260 DPI untuk A4. Huruf kecil di KK masih
 /// terbaca, dan masih di bawah batas ukuran deteksi teks (4000).
@@ -367,6 +368,7 @@ mod tests {
 
     #[test]
     fn jenis_foto_dilihat_dari_isinya() {
+        assert!(gambar(Path::new("foto.JFIF")));
         let mut png = std::io::Cursor::new(vec![]);
         RgbImage::new(4, 3)
             .write_to(&mut png, ImageFormat::Png)
