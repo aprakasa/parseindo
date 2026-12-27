@@ -1,6 +1,6 @@
 //! Asal gambar yang dibaca: file foto, atau satu halaman PDF.
 
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -12,7 +12,8 @@ use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
 use image::codecs::jpeg::JpegEncoder;
-use image::{ImageFormat, RgbImage};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbImage};
 use oar_ocr::utils::load_image_from_memory;
 
 use crate::tanpa_panik;
@@ -74,7 +75,10 @@ impl Sumber {
         match self {
             Sumber::Foto(path) => {
                 let (_, isi) = baca_foto(path)?;
-                load_image_from_memory(&isi).context("gambar tidak bisa dibuka")
+                let foto = load_image_from_memory(&isi).context("gambar tidak bisa dibuka")?;
+                let mut foto = DynamicImage::ImageRgb8(foto);
+                foto.apply_orientation(arah_foto(&isi));
+                Ok(foto.into_rgb8())
             }
             Sumber::Halaman(pdf, i) => {
                 let (pdf, i) = (pdf.clone(), *i);
@@ -104,6 +108,16 @@ pub fn baca_foto(path: &Path) -> Result<(FormatFoto, Vec<u8>)> {
         _ => bail!("Isi file ini bukan foto JPG, PNG, WEBP, atau BMP."),
     };
     Ok((format, isi))
+}
+
+/// HP sering menyimpan foto dalam posisi rebah, lalu mencatat cara memutarnya di EXIF. Tanpa
+/// ini fotonya tampil berbeda dari di penampil foto.
+fn arah_foto(isi: &[u8]) -> Orientation {
+    ImageReader::new(Cursor::new(isi))
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_decoder().ok()?.orientation().ok())
+        .unwrap_or(Orientation::NoTransforms)
 }
 
 fn baca_file(path: &Path, maks: u64) -> Result<Vec<u8>> {
@@ -294,6 +308,27 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/terkunci.pdf");
         let pesan = Sumber::buka(&path).err().unwrap().to_string();
         assert!(pesan.contains("kata sandi"), "{pesan}");
+    }
+
+    #[test]
+    fn foto_diputar_menurut_catatan_exif() {
+        // Separuh kiri hitam; EXIF 6 berarti putar 90 derajat searah jarum jam.
+        let foto = RgbImage::from_fn(64, 32, |x, _| image::Rgb([if x < 32 { 0 } else { 255 }; 3]));
+        let mut jpeg = vec![];
+        JpegEncoder::new(&mut jpeg).encode_image(&foto).unwrap();
+        let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0".to_vec();
+        exif.extend([0; 4]);
+        let mut segmen = vec![0xff, 0xe1];
+        segmen.extend((exif.len() as u16 + 2).to_be_bytes());
+        segmen.extend(exif);
+        jpeg.splice(2..2, segmen);
+
+        let path = simpan("exif.jpg", &jpeg);
+        let hasil = Sumber::Foto(path.clone()).muat();
+        std::fs::remove_file(&path).unwrap();
+        let g = hasil.unwrap();
+        assert_eq!(g.dimensions(), (32, 64));
+        assert!(g.get_pixel(16, 8).0[0] < 50 && g.get_pixel(16, 56).0[0] > 200);
     }
 
     #[test]
