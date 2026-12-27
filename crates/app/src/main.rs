@@ -1150,10 +1150,12 @@ impl Aplikasi {
     }
 }
 fn ui_teks(area: cpui::Container<'_, '_>, teks: &str) {
-    area.gap(4).children(|ui| {
-        for b in teks.lines() {
-            ui.text(b.replace('\t', "    ")).w_fill();
-        }
+    // Satu teks utuh, supaya beberapa baris bisa diblok sekaligus.
+    area.children(|ui| {
+        ui.text(teks.replace('\t', "    "))
+            .line_height(24)
+            .selectable()
+            .w_fill();
     });
 }
 
@@ -1541,6 +1543,20 @@ mod tes_tampilan {
         h.click(Role::Label, "dua.jpg");
         h.frame();
         assert!(pesan(&h).is_none());
+    }
+
+    #[test]
+    fn teks_bisa_diblok_sebagian() {
+        let mut h = aplikasi(0);
+        if let Status::Selesai { teks, .. } = &mut h.app.berkas[0].status {
+            *teks = "SATU\nDUA\tKOLOM\nTIGA".into();
+        }
+        h.click(Role::Button, "Lihat teks");
+        h.frame();
+        let r = h.get(Role::Label, "SATU\nDUA    KOLOM\nTIGA").rect();
+        h.drag_at((r.x + 1.0, r.y + 36.0), (r.x + 1.0, r.y + 60.0));
+        let salinan = h.shortcut(cpui::Shortcut::command('c')).clipboard;
+        assert_eq!(salinan.as_deref(), Some("DUA    KOLOM\n"));
     }
 
     #[test]
