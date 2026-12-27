@@ -120,6 +120,48 @@ fn foto_buram_diperingatkan() {
     }
 }
 
+/// Seukuran screenshot: diperbesar sebelum dibaca, tetapi letaknya tetap menurut gambar asli.
+#[test]
+fn gambar_kecil_terbaca_atau_diperingatkan() {
+    let akar = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sampel = akar.join("sampel/fiktif");
+    if !akar.join("models").join(RUNTIME).exists() || !sampel.exists() {
+        eprintln!("dilewati: model atau sampel belum ada");
+        return;
+    }
+    let opsi = Opsi {
+        orientasi: true,
+        ratakan: false,
+        spasi: true,
+    };
+    let mesin = Mesin::baru(&akar.join("models"), Model::V6Small, opsi).unwrap();
+    let penuh = muat_gambar(sampel.join("ktp-bersih.jpg")).unwrap();
+    let harap = urai(&mesin.baca(&penuh).unwrap());
+    let kecilkan = |lebar: u32| {
+        let tinggi = penuh.height() * lebar / penuh.width();
+        image::imageops::thumbnail(&penuh, lebar, tinggi)
+    };
+
+    let gambar = kecilkan(640);
+    let teks = mesin.baca(&gambar).unwrap();
+    assert_eq!(peringatan(&gambar, &teks), None);
+    let d = urai(&teks);
+    for nama in ["NIK", "Nama"] {
+        assert!(harap.nilai(nama).is_some_and(|n| !n.is_empty()));
+        assert_eq!(d.nilai(nama), harap.nilai(nama));
+    }
+    let ujung = |f: fn(&(f32, f32)) -> f32| {
+        let titik = teks.iter().flat_map(|t| &t.sudut);
+        titik.map(f).fold(0.0, f32::max)
+    };
+    assert!(ujung(|t| t.0) <= gambar.width() as f32 + 1.0);
+    assert!(ujung(|t| t.1) <= gambar.height() as f32 + 1.0);
+
+    let gambar = kecilkan(280);
+    let teks = mesin.baca(&gambar).unwrap();
+    assert!(peringatan(&gambar, &teks).is_some());
+}
+
 /// Kartu yang kecil di dalam bingkai kadang dikira terbalik.
 #[test]
 fn foto_dari_jauh_tidak_terbalik() {

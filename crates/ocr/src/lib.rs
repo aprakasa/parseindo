@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
+use image::imageops::FilterType;
 use oar_ocr::core::config::{OrtExecutionProvider, OrtSessionConfig};
 use oar_ocr::oarocr::PageOrientation;
 use oar_ocr::predictors::TextDetectionConfig;
@@ -155,6 +156,20 @@ impl Mesin {
     }
 
     pub fn baca(&self, gambar: &image::RgbImage) -> Result<Vec<Teks>> {
+        let teks = self.baca_dua_arah(gambar)?;
+        let (lebar, tinggi) = gambar.dimensions();
+        if lebar.max(tinggi) > SISI_DIPERBESAR || mutu::tinggi_tengah(&teks) >= TULISAN_KECIL {
+            return Ok(teks);
+        }
+        let besar = image::imageops::resize(gambar, lebar * 2, tinggi * 2, FilterType::CatmullRom);
+        let mut teks = self.baca_dua_arah(&besar)?;
+        for t in &mut teks {
+            t.sudut = t.sudut.map(|(x, y)| (x / 2.0, y / 2.0));
+        }
+        Ok(teks)
+    }
+
+    fn baca_dua_arah(&self, gambar: &image::RgbImage) -> Result<Vec<Teks>> {
         let teks = self.baca_searah(gambar)?;
         if !self.orientasi || teks.is_empty() || keyakinan(&teks) >= DIKIRA_TERBALIK {
             return Ok(teks);
@@ -206,6 +221,12 @@ impl Mesin {
     }
 }
 
+/// Tinggi tulisan dalam piksel. Di bawah ini, biasanya pada screenshot, gambarnya dibaca ulang
+/// setelah diperbesar dua kali. Pada dokumen asli yang dikecilkan, isian yang terbaca benar
+/// bertambah; pada tulisan yang lebih besar tidak ada bedanya, atau malah sedikit berkurang.
+const TULISAN_KECIL: f32 = 15.5;
+/// Gambar yang lebih besar tidak diperbesar lagi, supaya memorinya tidak melebihi foto 12 MP.
+const SISI_DIPERBESAR: u32 = 2000;
 /// Foto yang terbaca terbalik keyakinannya sekitar 0,7; foto buram pun masih di atas 0,85.
 const DIKIRA_TERBALIK: f32 = 0.85;
 

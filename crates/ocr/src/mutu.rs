@@ -9,11 +9,19 @@ use crate::{Teks, keyakinan};
 // tertangkap, dan tidak satu pun sampel wajar (kabur paling tinggi 0,12) ikut ditandai.
 const KABUR_MAKSIMUM: f32 = 0.15;
 const KEYAKINAN_MINIMUM: f32 = 0.95;
+/// Tinggi tulisan dalam piksel. Pada dokumen asli yang dikecilkan, isian mulai hilang atau salah
+/// di bawah ini; foto aslinya paling kecil 17.
+const TINGGI_MINIMUM: f32 = 11.0;
 
 /// Peringatan untuk pengguna bila hasil baca gambar ini tidak bisa diandalkan.
 pub fn peringatan(gambar: &RgbImage, teks: &[Teks]) -> Option<&'static str> {
     if teks.is_empty() {
         return Some("Tidak ada tulisan yang terbaca. Coba foto atau pindai ulang.");
+    }
+    if tinggi_tengah(teks) < TINGGI_MINIMUM {
+        return Some(
+            "Tulisan di gambar ini terlalu kecil, jadi hasilnya rawan salah. Pakai file aslinya, atau perbesar dulu sebelum di-screenshot.",
+        );
     }
     let mutu = Mutu::ukur(gambar, teks)?;
     if mutu.kabur > KABUR_MAKSIMUM {
@@ -24,6 +32,19 @@ pub fn peringatan(gambar: &RgbImage, teks: &[Teks]) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+fn tinggi(teks: &Teks) -> f32 {
+    let [a, b, c, d] = teks.sudut;
+    let sisi = |p: (f32, f32), q: (f32, f32)| f32::hypot(p.0 - q.0, p.1 - q.1);
+    ((sisi(a, d) + sisi(b, c)) / 2.0).min((sisi(a, b) + sisi(c, d)) / 2.0)
+}
+
+/// Nol bila tidak ada teks.
+pub(crate) fn tinggi_tengah(teks: &[Teks]) -> f32 {
+    let mut semua: Vec<f32> = teks.iter().map(tinggi).collect();
+    semua.sort_by(f32::total_cmp);
+    semua.get(semua.len() / 2).copied().unwrap_or(0.0)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -55,8 +76,7 @@ impl Mutu {
 /// ke satu arah.
 fn lebar_tepi(gambar: &RgbImage, teks: &Teks) -> Option<f32> {
     let [a, b, c, d] = teks.sudut;
-    let sisi = |p: (f32, f32), q: (f32, f32)| f32::hypot(p.0 - q.0, p.1 - q.1);
-    let tinggi = ((sisi(a, d) + sisi(b, c)) / 2.0).min((sisi(a, b) + sisi(c, d)) / 2.0);
+    let tinggi = tinggi(teks);
 
     let batas = |nilai: [f32; 4], maks: u32| {
         let awal = nilai.into_iter().fold(f32::INFINITY, f32::min).max(0.0) as u32;
@@ -139,6 +159,17 @@ mod tests {
             peringatan(&tajam, &[])
                 .unwrap()
                 .contains("Tidak ada tulisan")
+        );
+    }
+
+    #[test]
+    fn tulisan_yang_terlalu_kecil_ditandai() {
+        let (gambar, mut teks) = contoh(0.99);
+        teks[0].sudut = [(10.0, 12.0), (290.0, 12.0), (290.0, 21.0), (10.0, 21.0)];
+        assert!(
+            peringatan(&gambar, &teks)
+                .unwrap()
+                .contains("terlalu kecil")
         );
     }
 
