@@ -281,17 +281,25 @@ impl Aplikasi {
 
     fn tambah(&mut self, paths: Vec<PathBuf>) {
         let pertama = self.berkas.len();
+        let paths = paths.into_iter().flat_map(|path| {
+            match path.is_dir().then(|| sumber::isi_folder(&path)) {
+                Some(Ok(isi)) if !isi.is_empty() => isi,
+                // Folder kosong tetap masuk daftar, supaya alasannya terlihat.
+                _ => vec![path],
+            }
+        });
         for path in paths {
             let nama = path
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            let foto = sumber::gambar(&path);
+            let folder = path.is_dir();
+            let foto = !folder && sumber::gambar(&path);
             let tugas = if foto {
                 Some(Tugas::Baca(Sumber::Foto(path.clone())))
             } else {
-                sumber::pdf(&path).then(|| Tugas::BukaPdf(path.clone()))
+                (!folder && sumber::pdf(&path)).then(|| Tugas::BukaPdf(path.clone()))
             };
             let id = self.id_baru();
             self.berkas.push(Berkas {
@@ -302,6 +310,12 @@ impl Aplikasi {
                 gambar: foto.then_some(Gambar::Foto(path)),
                 status: if tugas.is_some() {
                     Status::Antre
+                } else if folder {
+                    Status::Gagal(
+                        "Tidak ada foto atau PDF yang bisa dibuka langsung di folder ini. \
+                         Isi subfoldernya tidak ikut dibuka."
+                            .into(),
+                    )
                 } else {
                     Status::Gagal(
                         "Jenis berkas ini belum didukung. Pakai PDF, JPG, PNG, WEBP, atau BMP."
@@ -1793,6 +1807,26 @@ mod tes_antrean {
         assert!(uji.baca("A"));
         assert_eq!(uji.nilai(), [isi("A"), isi("A")]);
         assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[test]
+    fn folder_dibuka_isinya() {
+        let mut uji = Uji::baru("folder");
+        std::fs::create_dir_all(uji.folder.join("ktp/lama.jpg")).unwrap();
+        for nama in ["ktp/b.bmp", "ktp/A.bmp", "ktp/._a.bmp", "ktp/catatan.txt"] {
+            uji.foto(nama, 4);
+        }
+        uji.foto("ktp/lama.jpg/c.bmp", 4);
+        uji.tambah(&uji.folder.join("ktp"));
+        let nama: Vec<_> = uji.app.berkas.iter().map(|b| b.nama.as_str()).collect();
+        assert_eq!(nama, ["A.bmp", "b.bmp"]);
+        assert_eq!(uji.nilai(), [None, None]);
+
+        std::fs::create_dir_all(uji.folder.join("kosong.pdf")).unwrap();
+        uji.tambah(&uji.folder.join("kosong.pdf"));
+        let akhir = uji.app.berkas.last().unwrap();
+        assert!(matches!(&akhir.status, Status::Gagal(p) if p.contains("folder ini")));
+        assert!(akhir.tugas.is_none() && akhir.gambar.is_none());
     }
 
     #[test]

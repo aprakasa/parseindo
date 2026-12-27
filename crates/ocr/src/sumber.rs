@@ -52,6 +52,21 @@ pub fn pdf(path: &Path) -> bool {
     ekstensi(path) == "pdf"
 }
 
+/// Foto dan PDF yang langsung ada di dalam folder, menurut nama. Subfolder tidak dibuka, dan
+/// file tersembunyi dilewati: macOS menaruh "._foto.jpg" yang bukan foto di flashdisk.
+pub fn isi_folder(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut hasil = vec![];
+    for isi in std::fs::read_dir(folder)? {
+        let path = isi?.path();
+        let nama = path.file_name().unwrap_or_default().to_string_lossy();
+        if !nama.starts_with('.') && (gambar(&path) || pdf(&path)) && path.is_file() {
+            hasil.push((nama.to_lowercase(), path));
+        }
+    }
+    hasil.sort();
+    Ok(hasil.into_iter().map(|(_, path)| path).collect())
+}
+
 #[derive(Clone)]
 pub enum Sumber {
     Foto(PathBuf),

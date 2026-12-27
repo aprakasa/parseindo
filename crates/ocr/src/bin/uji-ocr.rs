@@ -88,15 +88,7 @@ fn cari_gambar(path: &Path) -> Result<Vec<PathBuf>> {
     if !path.is_dir() {
         return Ok(vec![path.to_owned()]);
     }
-    let mut hasil = vec![];
-    for isi in std::fs::read_dir(path)? {
-        let p = isi?.path();
-        if sumber::gambar(&p) || sumber::pdf(&p) {
-            hasil.push(p);
-        }
-    }
-    hasil.sort();
-    Ok(hasil)
+    Ok(sumber::isi_folder(path)?)
 }
 
 fn samarkan(teks: &str) -> String {
