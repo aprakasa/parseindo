@@ -59,10 +59,8 @@ pub struct Opsi {
 /// Nama file ONNX Runtime di folder model.
 pub const RUNTIME: &str = if cfg!(windows) {
     "onnxruntime.dll"
-} else if cfg!(target_os = "macos") {
-    "libonnxruntime.dylib"
 } else {
-    "libonnxruntime.so"
+    "libonnxruntime.dylib"
 };
 
 /// Satu potongan teks yang terdeteksi pada gambar.

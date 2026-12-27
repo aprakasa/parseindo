@@ -70,11 +70,9 @@ $kurang | ForEach-Object -ThrottleLimit 4 -Parallel {
 # dengan yang tercantum di halaman rilisnya. Tidak ada versi untuk macOS Intel.
 $versi = '1.31.1'
 $pilihan = @{
-    'x86_64-pc-windows-msvc'    = 'win-x64', 'zip', 'onnxruntime.dll', 'onnxruntime.dll', '5869e26bb25314375f2d5ef1877e3ea06b1543d6c710e6e4a1ec2f7177ab4b2c'
-    'aarch64-pc-windows-msvc'   = 'win-arm64', 'zip', 'onnxruntime.dll', 'onnxruntime.dll', '817f4129073f84f81cde3ff92b1a4e06d007691e7208deed08a8b6d6df143f7f'
-    'aarch64-apple-darwin'      = 'osx-arm64', 'tgz', "libonnxruntime.$versi.dylib", 'libonnxruntime.dylib', '2e1344a1926ee50eb25b38153cb6992c3567515aef0e677a1a520a1798896d6f'
-    'x86_64-unknown-linux-gnu'  = 'linux-x64', 'tgz', "libonnxruntime.so.$versi", 'libonnxruntime.so', 'c849e36a1ef3e22d4ff217b9d1ce4a3cf5b9467b975610913ae959ad5b16bdc9'
-    'aarch64-unknown-linux-gnu' = 'linux-aarch64', 'tgz', "libonnxruntime.so.$versi", 'libonnxruntime.so', '5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78'
+    'x86_64-pc-windows-msvc'  = 'win-x64', 'zip', 'onnxruntime.dll', 'onnxruntime.dll', '5869e26bb25314375f2d5ef1877e3ea06b1543d6c710e6e4a1ec2f7177ab4b2c'
+    'aarch64-pc-windows-msvc' = 'win-arm64', 'zip', 'onnxruntime.dll', 'onnxruntime.dll', '817f4129073f84f81cde3ff92b1a4e06d007691e7208deed08a8b6d6df143f7f'
+    'aarch64-apple-darwin'    = 'osx-arm64', 'tgz', "libonnxruntime.$versi.dylib", 'libonnxruntime.dylib', '2e1344a1926ee50eb25b38153cb6992c3567515aef0e677a1a520a1798896d6f'
 }[$Target]
 if (-not $pilihan) { throw "ONNX Runtime tidak tersedia untuk $Target" }
 $paket, $jenis, $asal, $nama, $sha256 = $pilihan

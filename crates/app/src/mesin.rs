@@ -129,7 +129,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            calon("/kode/target/x86_64-unknown-linux-gnu/release/parseindo").last(),
+            calon("/kode/target/aarch64-apple-darwin/release/parseindo").last(),
             Some(&PathBuf::from("/kode/models"))
         );
     }

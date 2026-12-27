@@ -1290,8 +1290,6 @@ fn main() -> Result<(), cpui::Error> {
     let mut opsi = Options::new(JUDUL)
         .size(1100, 760)
         .centered()
-        // Mencocokkan jendela dengan parseindo.desktop di Linux.
-        .app_id("parseindo")
         .appearance(tema.tampilan());
     if let Ok(ikon) = Bitmap::from_png(include_bytes!("../../../packaging/parseindo.png")) {
         opsi = opsi.icon(ikon);

@@ -1,4 +1,4 @@
-"""Menggambar ikon untuk Windows, macOS, dan Linux. Pakai: python scripts/buat-ikon.py"""
+"""Menggambar ikon untuk Windows dan macOS. Pakai: python scripts/buat-ikon.py"""
 
 from pathlib import Path
 

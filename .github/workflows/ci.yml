@@ -31,8 +31,7 @@ jobs:
       - run: cargo fmt --check
       - name: Periksa lisensi pustaka di semua sistem
         run: |
-          foreach ($target in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc', 'aarch64-apple-darwin',
-              'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu') {
+          foreach ($target in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc', 'aarch64-apple-darwin') {
             ./scripts/lisensi-pihak-ketiga.ps1 -Target $target -Keluar "$env:RUNNER_TEMP/lisensi.txt"
           }
 
@@ -63,14 +62,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pasang pustaka Linux
-        if: runner.os == 'Linux'
-        run: bash scripts/pasang-pustaka-linux.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.event_name == 'pull_request' }}

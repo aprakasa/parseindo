@@ -6,8 +6,8 @@ bisa dijalankan tanpa memasang apa pun.
   ./scripts/buat-paket.ps1                                   untuk komputer ini
   ./scripts/buat-paket.ps1 -Target aarch64-pc-windows-msvc   untuk sistem lain
 
-Windows ARM64 bisa dibuat dari Windows x64. Paket macOS dan Linux dibuat di sistemnya
-masing-masing, seperti di .github/workflows/rilis.yml.
+Windows ARM64 bisa dibuat dari Windows x64. Paket macOS hanya bisa dibuat
+di Mac, seperti di .github/workflows/rilis.yml.
 #>
 param([string]$Target)
 $ErrorActionPreference = 'Stop'
@@ -18,11 +18,9 @@ Set-Location $akar
 $komputer = (rustc -vV | Select-String '^host: (.+)$').Matches[0].Groups[1].Value
 if (-not $Target) { $Target = $komputer }
 $sistem = @{
-    'x86_64-pc-windows-msvc'    = 'windows-x64'
-    'aarch64-pc-windows-msvc'   = 'windows-arm64'
-    'aarch64-apple-darwin'      = 'macos-arm64'
-    'x86_64-unknown-linux-gnu'  = 'linux-x64'
-    'aarch64-unknown-linux-gnu' = 'linux-arm64'
+    'x86_64-pc-windows-msvc'  = 'windows-x64'
+    'aarch64-pc-windows-msvc' = 'windows-arm64'
+    'aarch64-apple-darwin'    = 'macos-arm64'
 }[$Target]
 if (-not $sistem) { throw "Target tidak didukung: $Target" }
 $windows = $sistem -like 'windows-*'
@@ -126,54 +124,7 @@ function New-PaketMac {
     "$nama.zip"
 }
 
-function New-PaketLinux {
-    Copy-Item $program (Join-Path $folder 'parseindo')
-    Copy-Model (Join-Path $folder 'models')
-    Copy-Dokumen $folder
-    chmod -R 'u=rwX,go=rX' $folder
-    tar -C $dist -czf (Join-Path $dist "$nama.tar.gz") $nama
-
-    $deb = Join-Path $kerja "deb-$sistem"
-    if (Test-Path $deb) { Remove-Item $deb -Recurse }
-    $dokumen = "$deb/usr/share/doc/parseindo"
-    $ikon = "$deb/usr/share/icons/hicolor/512x512/apps"
-    New-Item -ItemType Directory -Force "$deb/DEBIAN", "$deb/usr/lib", "$deb/usr/bin",
-        "$deb/usr/share/applications", $ikon, $dokumen, "$deb/periksa/debian" | Out-Null
-    Copy-Item $folder "$deb/usr/lib/parseindo" -Recurse
-    Move-Item "$deb/usr/lib/parseindo/LICENSE.txt" "$dokumen/copyright"
-    Move-Item "$deb/usr/lib/parseindo/README.md", "$deb/usr/lib/parseindo/LISENSI-PIHAK-KETIGA.txt" $dokumen
-    ln -s ../lib/parseindo/parseindo "$deb/usr/bin/parseindo"
-    Copy-Item packaging/parseindo.desktop "$deb/usr/share/applications"
-    Copy-Item packaging/parseindo.png $ikon
-
-    # dpkg-shlibdeps mencari pustaka sistem yang dipakai program.
-    New-Item "$deb/periksa/debian/control" | Out-Null
-    Push-Location "$deb/periksa"
-    try {
-        $butuh = (dpkg-shlibdeps -O "$deb/usr/lib/parseindo/parseindo" "$deb/usr/lib/parseindo/models/libonnxruntime.so" |
-            Select-String '^shlibs:Depends=(.+)$').Matches[0].Groups[1].Value
-    } finally { Pop-Location }
-    Remove-Item "$deb/periksa" -Recurse
-    @"
-Package: parseindo
-Version: $versi
-Architecture: $(dpkg --print-architecture)
-Maintainer: Kontributor Parseindo <https://github.com/aprakasa/parseindo>
-Homepage: https://github.com/aprakasa/parseindo
-Section: graphics
-Priority: optional
-Depends: $butuh, libvulkan1
-Description: OCR dokumen Indonesia tanpa internet
- Membaca KTP, KK, SIM, STNK, dan dokumen lain dari foto atau PDF, lalu
- menampilkan datanya per isian untuk disalin.
-"@ | Set-Content "$deb/DEBIAN/control"
-    chmod -R 'u=rwX,go=rX' $deb
-    dpkg-deb --build --root-owner-group $deb (Join-Path $dist "$nama.deb") | Out-Null
-    "$nama.tar.gz"
-    "$nama.deb"
-}
-
-$hasil = if ($windows) { New-PaketWindows } elseif ($sistem -like 'macos-*') { New-PaketMac } else { New-PaketLinux }
+$hasil = if ($windows) { New-PaketWindows } else { New-PaketMac }
 foreach ($h in $hasil) {
     if ($h -notlike "$nama.*") { $h; continue }
     $file = Join-Path $dist $h

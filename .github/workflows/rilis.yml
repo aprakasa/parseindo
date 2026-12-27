@@ -34,9 +34,6 @@ jobs:
           - { nama: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
           - { nama: windows-arm64, os: windows-latest, target: aarch64-pc-windows-msvc }
           - { nama: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
-          # Ubuntu tertua yang didukung, supaya programnya juga jalan di sistem yang lebih baru.
-          - { nama: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { nama: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,9 +43,6 @@ jobs:
         run: |
           $versi = ((cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -EQ 'parseindo').version
           if ("v$versi" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, tetapi versinya $versi" }
-      - name: Pasang pustaka Linux
-        if: runner.os == 'Linux'
-        run: bash scripts/pasang-pustaka-linux.sh
       - run: rustup toolchain install && rustup target add ${{ matrix.target }}
       - run: ./scripts/buat-paket.ps1 -Target ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -56,8 +50,6 @@ jobs:
           name: Parseindo-${{ matrix.nama }}
           path: |
             dist/*.zip
-            dist/*.tar.gz
-            dist/*.deb
             dist/*.sha256
           if-no-files-found: error
 

@@ -1,8 +1,8 @@
 # Parseindo
 
-Aplikasi Windows, macOS, dan Linux untuk membaca dokumen Indonesia. Tarik foto atau PDF
-ke jendelanya, lalu salin datanya per field atau langsung ke Excel. Semua diproses di
-komputer Anda.
+Aplikasi Windows dan macOS untuk pekerjaan administrasi yang sering menyalin data dari
+dokumen Indonesia. Tarik foto atau PDF ke jendelanya, lalu salin datanya per field atau
+langsung ke Excel. Semua diproses di komputer Anda.
 
 **Situs dan unduhan: [aprakasa.github.io/parseindo](https://aprakasa.github.io/parseindo/)**
 
@@ -49,17 +49,14 @@ atau dari [halaman rilis](https://github.com/aprakasa/parseindo/releases):
 |---|---|---|
 | Windows 10/11 | `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM | Ekstrak semuanya, lalu buka `Parseindo.exe` |
 | macOS 14 ke atas (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Parseindo.app` ke Applications |
-| Ubuntu 22.04, Debian 12, atau yang lebih baru | `linux-x64.deb` atau `linux-arm64.deb` | `sudo apt install ./<nama file>` |
-| Linux lain | `linux-x64.tar.gz` atau `linux-arm64.tar.gz` | Ekstrak, lalu jalankan `./parseindo` |
 
-Paket `.tar.gz` membutuhkan `libxkbcommon-x11` dan `libvulkan`, yang biasanya sudah ada di
-Linux dengan desktop. Folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
+Di Windows, folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
 disarankan). Mac dengan prosesor Intel tidak didukung, karena ONNX Runtime tidak lagi
-menyediakannya.
+menyediakannya. Paket Linux terakhir ada di versi 0.1.4 dan tidak diperbarui lagi.
 
-Sejauh ini aplikasinya baru dicoba langsung di Windows x64 dan Ubuntu x64 (lewat WSL). Di
-macOS, aplikasinya sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi ARM64
-untuk Windows dan Linux belum pernah dijalankan.
+Sejauh ini aplikasinya baru dicoba langsung di Windows x64. Di macOS, aplikasinya sudah bisa
+dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows ARM64 belum pernah
+dijalankan.
 
 Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS
 Gatekeeper bisa menampilkan peringatan. Cocokkan dulu checksum-nya dengan file `.sha256`
@@ -72,8 +69,7 @@ di halaman rilis. Di macOS, izinkan lewat System Settings > Privacy & Security.
 - Hasil berkas yang dibuang dari daftar tetap diingat sampai aplikasi ditutup, supaya tidak
   dibaca ulang bila ditambahkan lagi.
 - Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Parseindo/tema.txt` dalam
-  `%LOCALAPPDATA%` (Windows), `~/Library/Application Support` (macOS), atau `~/.config`
-  (Linux).
+  `%LOCALAPPDATA%` (Windows) atau `~/Library/Application Support` (macOS).
 - Teks yang Anda salin masuk ke clipboard sistem. Bila riwayat clipboard (di Windows:
   Win+V) atau sinkronisasinya aktif, data itu ikut tersimpan di sana.
 
@@ -103,7 +99,6 @@ ditambah:
 
 - Windows: Visual Studio Build Tools (C++)
 - macOS: Xcode Command Line Tools
-- Debian dan Ubuntu: `bash scripts/pasang-pustaka-linux.sh`
 
 ```powershell
 ./scripts/unduh-model.ps1             # model OCR dan ONNX Runtime, sekitar 55 MB

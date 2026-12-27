@@ -88,10 +88,8 @@ fn lokasi() -> Option<PathBuf> {
     };
     let folder = if cfg!(windows) {
         env("LOCALAPPDATA")?
-    } else if cfg!(target_os = "macos") {
-        env("HOME")?.join("Library/Application Support")
     } else {
-        env("XDG_CONFIG_HOME").or_else(|| Some(env("HOME")?.join(".config")))?
+        env("HOME")?.join("Library/Application Support")
     };
     Some(folder.join("Parseindo").join("tema.txt"))
 }
