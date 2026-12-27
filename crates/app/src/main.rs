@@ -25,7 +25,7 @@ use parseindo_ocr::tanpa_panik;
 use gambar::Gambar;
 use ingatan::{Ingatan, Kunci};
 use mesin::Hasil;
-use salin::{sel_excel, tabel_excel, tabel_kk};
+use salin::{Baris, sel_excel, tabel_banyak, tabel_banyak_kk, tabel_excel, tabel_kk};
 use tema::Tema;
 
 #[derive(Clone)]
@@ -66,6 +66,11 @@ impl Isian {
     fn beres(&self) -> bool {
         self.dicek || self.nilai != self.awal
     }
+}
+
+fn nama_ragu(isian: &[Isian]) -> impl Iterator<Item = String> {
+    let ragu = isian.iter().filter(|f| f.perlu_dicek && !f.beres());
+    ragu.map(|f| f.nama.to_owned())
 }
 
 /// Satu baris isian yang ditampilkan. Untuk BPKB yang digabung, isinya bisa milik halaman lain.
@@ -211,16 +216,11 @@ impl Berkas {
         let Status::Selesai { isian, anggota, .. } = &self.status else {
             return vec![];
         };
-        let kartu = isian
+        let anggota = anggota
             .iter()
-            .filter(|f| f.perlu_dicek && !f.beres())
-            .map(|f| f.nama.to_owned());
-        let anggota = anggota.iter().enumerate().flat_map(|(n, a)| {
-            a.iter()
-                .filter(|f| f.perlu_dicek && !f.beres())
-                .map(move |f| format!("{} anggota {}", f.nama, n + 1))
-        });
-        kartu.chain(anggota).collect()
+            .enumerate()
+            .flat_map(|(n, a)| nama_ragu(a).map(move |nama| format!("{nama} anggota {}", n + 1)));
+        nama_ragu(isian).chain(anggota).collect()
     }
 }
 
@@ -754,6 +754,122 @@ impl Aplikasi {
         gambar_buruk || !self.isian_perlu_dicek(i).is_empty()
     }
 
+    /// Dokumen yang sudah diurai, dikelompokkan menurut jenisnya. BPKB yang digabung dihitung
+    /// satu, dan diwakili halaman pertamanya.
+    fn per_jenis(&self) -> Vec<(Jenis, Vec<usize>)> {
+        let mut hasil: Vec<(Jenis, Vec<usize>)> = vec![];
+        for (i, b) in self.berkas.iter().enumerate() {
+            let Status::Selesai { jenis, isian, .. } = &b.status else {
+                continue;
+            };
+            if isian.is_empty() || self.sebuku(i)[0] != i {
+                continue;
+            }
+            match hasil.iter_mut().find(|(j, _)| j == jenis) {
+                Some((_, letak)) => letak.push(i),
+                None => hasil.push((*jenis, vec![i])),
+            }
+        }
+        hasil
+    }
+
+    /// Tabel untuk dokumen-dokumen yang sejenis.
+    fn excel_sejenis(&self, letak: &[usize]) -> String {
+        let baris = |isian: &[Isian], ragu: Vec<String>, berkas: &str| -> Baris {
+            let isi = isian.iter().map(|f| (f.nama, f.nilai.clone()));
+            let ujung = [
+                (salin::PERLU_DICEK, ringkas_nama(&ragu)),
+                (salin::NAMA_BERKAS, berkas.to_owned()),
+            ];
+            isi.chain(ujung).collect()
+        };
+        let (mut kartu, mut semua_anggota, mut ada_kk) = (vec![], vec![], false);
+        for &i in letak {
+            let sebuku = self.sebuku(i);
+            let nama: Vec<&str> = sebuku.iter().map(|&n| &*self.berkas[n].nama).collect();
+            let nama = nama.join(", ");
+            let isian = self.isian(i);
+            let mut ragu = vec![];
+            for &n in &sebuku {
+                if let Status::Selesai {
+                    peringatan: Some(_),
+                    ..
+                } = &self.berkas[n].status
+                {
+                    ragu.push("gambar kurang jelas".to_owned());
+                    break;
+                }
+            }
+            if let Status::Selesai {
+                jenis: Jenis::Kk,
+                anggota,
+                ..
+            } = &self.berkas[i].status
+            {
+                ada_kk = true;
+                // Yang diragukan di anggota ditulis di baris anggotanya.
+                ragu.extend(nama_ragu(&isian));
+                let nomor = isian.iter().find(|f| f.nama == salin::NOMOR_KK);
+                let nomor = nomor.map(|f| f.nilai.clone()).unwrap_or_default();
+                for a in anggota {
+                    let mut isi = baris(a, nama_ragu(a).collect(), &nama);
+                    isi.push((salin::NOMOR_KK, nomor.clone()));
+                    semua_anggota.push(isi);
+                }
+            } else {
+                ragu.extend(sebuku.iter().flat_map(|&n| self.isian_perlu_dicek(n)));
+            }
+            kartu.push(baris(&isian, ragu, &nama));
+        }
+        if ada_kk {
+            tabel_banyak_kk(&kartu, &semua_anggota)
+        } else {
+            tabel_banyak(&kartu)
+        }
+    }
+
+    /// Tombol untuk menyalin semua dokumen di daftar. Bila jenisnya campur, pengguna memilih
+    /// salah satu, karena kolomnya berbeda.
+    fn tombol_semua(&self, ui: &mut Ui<'_>) {
+        let per_jenis = self.per_jenis();
+        if per_jenis
+            .iter()
+            .map(|(_, letak)| letak.len())
+            .sum::<usize>()
+            < 2
+        {
+            return;
+        }
+        let tombol = ui.button("Semua ke Excel").icon(IconName::Copy);
+        let tombol = tombol.ghost().small();
+        let tombol = tombol.tooltip("Salin semua dokumen di daftar, satu baris per dokumen");
+        let mut pilih = None;
+        if let [satu] = &per_jenis[..] {
+            pilih = tombol.clicked().then_some(satu);
+        } else {
+            let tombol = tombol.response();
+            ui.dropdown_menu(&tombol).align(Align::End).children(|ui| {
+                for satu @ (jenis, letak) in &per_jenis {
+                    let nama = format_args!("{} ({})", jenis.nama(), letak.len());
+                    if ui.menu_item(nama).clicked() {
+                        pilih = Some(satu);
+                    }
+                }
+            });
+        }
+        let Some((jenis, letak)) = pilih else {
+            return;
+        };
+        ui.copy_text(self.excel_sejenis(letak));
+        let mut kabar = format!("{} {} disalin.", letak.len(), jenis.nama());
+        let antre = self.berkas.iter();
+        let antre = antre.filter(|b| matches!(b.status, Status::Antre)).count();
+        if antre > 0 {
+            kabar.push_str(&format!(" {antre} berkas masih diproses, belum ikut."));
+        }
+        ui.toast(kabar);
+    }
+
     /// Jumlah berkas yang dimasukkan dan keadaannya, misalnya
     /// "3 berkas (5 halaman) · 1 diproses · 2 perlu dicek".
     fn ringkasan(&self) -> String {
@@ -812,6 +928,7 @@ impl Aplikasi {
                 .font_semibold()
                 .truncate()
                 .w_fill();
+            self.tombol_semua(ui);
             let tombol = ui.button("Bersihkan").ghost().small();
             if tombol.tooltip("Buang semua dari daftar").clicked() {
                 self.bersihkan();
@@ -1560,6 +1677,75 @@ mod tes_tampilan {
     }
 
     #[test]
+    fn semua_dokumen_sejenis_disalin_sekaligus() {
+        let mut h = aplikasi(0);
+        h.click(Role::TextInput, "Nama");
+        h.key(cpui::Key::End);
+        h.type_text(" RAHAYU");
+        let salinan = h.click(Role::Button, "Semua ke Excel").clipboard.unwrap();
+        let baris: Vec<&str> = salinan.lines().collect();
+        assert_eq!(baris.len(), 4);
+        assert_eq!(baris[0], "NIK\tNama\tPerlu Dicek\tNama Berkas");
+        assert_eq!(baris[1], "=\"3273015508900003\"\tSITI RAHAYU\t\tsatu.jpg");
+        h.settle();
+        assert!(h.find(Role::Label, "3 KTP disalin.").is_some());
+        // Satu dokumen sudah cukup dengan tombol di panel hasil.
+        for _ in 0..2 {
+            h.app.buang(h.app.berkas[0].id);
+        }
+        h.frame();
+        assert!(h.find(Role::Button, "Semua ke Excel").is_none());
+    }
+
+    #[test]
+    fn banyak_kk_disalin_tanpa_mengulang_data_kartu() {
+        let mut h = aplikasi(2);
+        for (n, b) in h.app.berkas.iter_mut().take(2).enumerate() {
+            let Status::Selesai {
+                jenis,
+                isian: kartu,
+                anggota,
+                ..
+            } = &mut b.status
+            else {
+                panic!("belum selesai");
+            };
+            *jenis = Jenis::Kk;
+            *kartu = vec![
+                isian("Nomor KK", &format!("327301230412000{n}")),
+                isian("Alamat", "JL. SETIABUDI"),
+            ];
+            anggota[1][0].perlu_dicek = true;
+        }
+        h.app.berkas[2].status = Status::Antre;
+        h.app.bekerja = true;
+        h.frame();
+        // Jenisnya campur, jadi harus memilih.
+        let mut ktp = aplikasi(0);
+        std::mem::swap(&mut h.app.berkas[2], &mut ktp.app.berkas[2]);
+        h.frame();
+        h.click(Role::Button, "Semua ke Excel");
+        h.settle();
+        assert!(h.find(Role::MenuItem, "KTP (1)").is_some());
+        let salinan = h.click(Role::MenuItem, "Kartu Keluarga (2)").clipboard;
+        let salinan = salinan.unwrap();
+        assert_eq!(salinan.matches("JL. SETIABUDI").count(), 2);
+        let baris: Vec<Vec<&str>> = salinan.lines().map(|b| b.split('\t').collect()).collect();
+        assert_eq!(
+            baris[0],
+            ["Nomor KK", "Alamat", "Perlu Dicek", "Nama Berkas"]
+        );
+        assert_eq!(baris[2][0], "=\"3273012304120001\"");
+        assert_eq!(baris[3], [""]);
+        assert_eq!(baris[4][..2], ["Nomor KK", "Nama"]);
+        assert_eq!(baris.len(), 9);
+        assert!(baris[4..].iter().all(|b| b.len() == baris[4].len()));
+        let akhir = baris.last().unwrap();
+        assert_eq!(akhir[0], "=\"3273012304120001\"");
+        assert_eq!(akhir[akhir.len() - 2..], ["Agama", "dua.jpg"]);
+    }
+
+    #[test]
     fn membuang_tidak_ikut_memilih() {
         let mut h = aplikasi(0);
         h.click(Role::Label, "dua.jpg");
@@ -1946,7 +2132,11 @@ mod tes_antrean {
             uji.app.berkas[uji.app.terpilih].nama,
             uji.app.berkas.last().unwrap().nama
         );
-        // Satu baris Excel untuk satu buku.
+        // Satu baris Excel untuk satu buku, juga bila semuanya disalin sekaligus.
+        assert_eq!(uji.app.per_jenis(), [(Jenis::Bpkb, vec![0, 2])]);
+        let semua = uji.app.excel_sejenis(&[0, 2]);
+        assert_eq!(semua.lines().count(), 3);
+        assert!(semua.contains("=\"01_bpkb_budi.bmp, 02_bpkb_budi.bmp\""));
         let excel = salin_excel(&uji.app.isian(0), &[]);
         assert_eq!(excel.lines().count(), 1);
         for nilai in ["D 1846 QZB", "TOYOTA", RANGKA] {

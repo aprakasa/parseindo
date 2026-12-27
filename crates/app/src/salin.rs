@@ -32,30 +32,63 @@ pub fn tabel_excel(teks: &str) -> String {
         .join("\n")
 }
 
+/// Nama kolom dan nilainya.
+pub type Baris = Vec<(&'static str, String)>;
+
+/// Kolom tambahan saat banyak dokumen disalin sekaligus, selalu di ujung kanan.
+pub const PERLU_DICEK: &str = "Perlu Dicek";
+pub const NAMA_BERKAS: &str = "Nama Berkas";
+
+/// Nama kolom di baris pertama. Kolom yang tidak ada di suatu baris dikosongkan.
+fn tabel(kolom: &[&str], isi: &[Baris]) -> String {
+    let mut hasil = vec![kolom.join("\t")];
+    for baris in isi {
+        let sel: Vec<String> = kolom
+            .iter()
+            .map(|k| {
+                let nilai = baris.iter().find(|(n, _)| n == k);
+                nilai.map_or(String::new(), |(_, v)| sel_excel(v))
+            })
+            .collect();
+        hasil.push(sel.join("\t"));
+    }
+    hasil.join("\n")
+}
+
+/// Satu baris per dokumen. Isian yang hanya ada di sebagian dokumen tetap mendapat kolom.
+pub fn tabel_banyak(dokumen: &[Baris]) -> String {
+    let ujung = [PERLU_DICEK, NAMA_BERKAS];
+    let mut kolom: Vec<&str> = vec![];
+    for (nama, _) in dokumen.iter().flatten() {
+        if !kolom.contains(nama) && !ujung.contains(nama) {
+            kolom.push(nama);
+        }
+    }
+    kolom.extend(ujung);
+    tabel(&kolom, dokumen)
+}
+
+/// Banyak KK: satu baris per kartu, satu baris kosong, lalu semua anggotanya. Data kartu tidak
+/// diulang di tiap anggota; yang menghubungkannya hanya Nomor KK.
+pub fn tabel_banyak_kk(kartu: &[Baris], anggota: &[Baris]) -> String {
+    let mut kolom = vec![NOMOR_KK];
+    kolom.extend(KOLOM_ANGGOTA);
+    kolom.extend([PERLU_DICEK, NAMA_BERKAS]);
+    format!("{}\n\n{}", tabel_banyak(kartu), tabel(&kolom, anggota))
+}
+
+pub const NOMOR_KK: &str = "Nomor KK";
+
 /// KK untuk Excel, disusun seperti kartunya: data kartu sekali di atas (nama isian dan
 /// nilainya), satu baris kosong, lalu tabel anggota. Kolom anggota selalu sama walau
 /// isiannya berbeda antarterbitan KK.
-pub fn tabel_kk(
-    kartu: &[(&'static str, String)],
-    anggota: &[Vec<(&'static str, String)>],
-) -> String {
+pub fn tabel_kk(kartu: &[(&'static str, String)], anggota: &[Baris]) -> String {
     let mut baris: Vec<String> = kartu
         .iter()
         .map(|(n, v)| format!("{n}\t{}", sel_excel(v)))
         .collect();
     baris.push(String::new());
-    baris.push(KOLOM_ANGGOTA.join("\t"));
-    for a in anggota {
-        let sel: Vec<String> = KOLOM_ANGGOTA
-            .iter()
-            .map(|k| {
-                a.iter()
-                    .find(|(n, _)| n == k)
-                    .map_or(String::new(), |(_, v)| sel_excel(v))
-            })
-            .collect();
-        baris.push(sel.join("\t"));
-    }
+    baris.push(tabel(KOLOM_ANGGOTA, anggota));
     baris.join("\n")
 }
 #[cfg(test)]
@@ -97,6 +130,28 @@ mod tests {
         assert_eq!(baris[4][kolom("Golongan Darah")], "");
         assert_eq!(baris[5][kolom("Golongan Darah")], "AB");
         assert_eq!(baris[5][kolom("Tanggal Perkawinan")], "");
+    }
+
+    #[test]
+    fn banyak_dokumen_menjadi_satu_tabel() {
+        let baris = |isi: &[(&'static str, &str)]| -> Baris {
+            isi.iter().map(|(n, v)| (*n, (*v).to_owned())).collect()
+        };
+        let tabel = tabel_banyak(&[
+            baris(&[("NIK", "3273"), ("Nama", "SITI"), (NAMA_BERKAS, "a.jpg")]),
+            baris(&[
+                ("NIK", "3174"),
+                ("Nama", ""),
+                ("Agama", "ISLAM"),
+                (PERLU_DICEK, "Nama"),
+            ]),
+        ]);
+        assert_eq!(
+            tabel,
+            "NIK\tNama\tAgama\tPerlu Dicek\tNama Berkas\n\
+             =\"3273\"\tSITI\t\t\ta.jpg\n\
+             =\"3174\"\t\tISLAM\tNama\t"
+        );
     }
 
     #[test]

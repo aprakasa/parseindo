@@ -29,6 +29,13 @@ Dokumen lain tetap dibaca dan ditampilkan sebagai teks per baris.
 Format masukan: JPG (termasuk `.jfif`), PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
 Folder juga bisa ditarik ke jendelanya; isi subfoldernya tidak ikut dibuka.
 
+### Banyak dokumen ke Excel
+
+Tombol **Semua ke Excel** di atas daftar menyalin semua dokumen sejenis menjadi satu tabel: nama
+kolom di baris pertama, lalu satu baris per dokumen. Kolom **Perlu Dicek** menyebut isian yang
+masih diragukan. Untuk Kartu Keluarga, tabel anggotanya ada di bawah tabel kartu dan dihubungkan
+dengan Nomor KK.
+
 ### BPKB dengan beberapa foto
 
 Foto-foto dari satu BPKB bisa digabung menjadi satu hasil dan satu baris Excel:
