@@ -7,6 +7,7 @@ mod ingatan;
 mod mesin;
 mod salin;
 mod tema;
+mod tentang;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -754,6 +755,7 @@ impl Aplikasi {
                     }
                 }
             });
+            tentang::tombol(ui);
             let tombol = ui.button("Pilih berkas").icon(IconName::Plus);
             if tombol.primary().small().clicked() {
                 pilih_file(ui);
@@ -1427,6 +1429,20 @@ mod tes_tampilan {
             h.find(Role::Label, "Tarik foto atau PDF dokumen ke sini")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn tentang_menampilkan_versi_dan_bisa_ditutup() {
+        let mut h = aplikasi(0);
+        let judul = concat!("Parseindo ", env!("CARGO_PKG_VERSION"));
+        assert!(h.find(Role::Dialog, judul).is_none());
+        h.click(Role::Button, "Tentang Parseindo");
+        h.settle();
+        assert!(h.find(Role::Dialog, judul).is_some());
+        assert!(h.find(Role::Label, "PaddleOCR").is_some());
+        h.click(Role::Button, "Tutup");
+        h.settle();
+        assert!(h.find(Role::Dialog, judul).is_none());
     }
 
     #[test]
