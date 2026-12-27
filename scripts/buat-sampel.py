@@ -297,6 +297,8 @@ def paspor():
         (860, 350, "TGL. HABIS BERLAKU / DATE OF EXPIRY", "arial.ttf", 18), (880, 376, "22 MAR 2031", "arialbd.ttf", 28),
         (860, 450, "KANTOR YANG MENGELUARKAN /", "arial.ttf", 18), (960, 472, "ISSUING OFFICE", "arial.ttf", 18),
         (880, 498, "JAKARTA", "arialbd.ttf", 28),
+        (420, 450, "REG. NO.", "arial.ttf", 18), (420, 498, "1A11AB1234ABCD", "arialbd.ttf", 28),
+        (40, 585, "NIKIM 100012345678", "arialbd.ttf", 26),
         (40, 660, baris1, "consola.ttf", 50), (40, 730, baris2, "consola.ttf", 50)])
     return img, ["SITI RAHAYU WULANDARI", baris2[:28]]
 

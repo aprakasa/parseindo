@@ -478,6 +478,8 @@ fn paspor() {
             ("Tempat Lahir", "BANDUNG"),
             ("Tanggal Terbit", "22-03-2021"),
             ("Kantor Penerbit", "JAKARTA"),
+            ("Nomor Registrasi", "1A11AB1234ABCD"),
+            ("NIKIM", "100012345678"),
             (
                 "MRZ Baris 1",
                 "P<UTOWULANDARI<<SITI<RAHAYU<<<<<<<<<<<<<<<<<",

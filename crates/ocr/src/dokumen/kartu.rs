@@ -559,6 +559,7 @@ const LABEL_PASPOR: &[&str] = &[
     "TGLHABISBERLAKU",
     "NOREG",
     "REGNO",
+    "NIKIM",
     "KANTORYANGMENGELUARKAN",
     ISSUING_OFFICE,
 ];
@@ -640,6 +641,67 @@ fn tanggal_terbit(nilai: Option<Nilai>, berlaku: &str) -> Field {
     f
 }
 
+/// Nomor registrasi paspor Indonesia, campuran huruf dan angka tanpa angka pemeriksa.
+fn nomor_registrasi(nilai: Option<Nilai>) -> Field {
+    let nilai = nilai.map(|n| Nilai {
+        isi: inti(&n.isi),
+        ..n
+    });
+    let mut f = field("Nomor Registrasi", nilai);
+    let ada = |jenis: fn(&char) -> bool| f.nilai.chars().any(|c| jenis(&c));
+    let wajar = f.nilai.len() >= 10 && ada(char::is_ascii_digit) && ada(char::is_ascii_alphabetic);
+    if !f.nilai.is_empty() && !wajar {
+        f.catatan = Some("format nomor tidak wajar");
+    }
+    f
+}
+
+/// Nomor Induk Keimigrasian, di sebelah labelnya, dan apakah labelnya terbaca.
+fn nikim(kata: &[Kata]) -> (bool, Field) {
+    const NAMA: &str = "NIKIM";
+    let sisa = |k: &Kata| {
+        let isi = inti(&k.isi);
+        let label: String = isi.chars().take(NAMA.len()).map(huruf_dari).collect();
+        (label == NAMA).then(|| isi.chars().skip(NAMA.len()).collect::<String>())
+    };
+    let Some((lab, isi)) = kata.iter().find_map(|k| Some((k, sisa(k)?))) else {
+        return (false, field(NAMA, None));
+    };
+    let nilai = if isi.is_empty() {
+        kata.iter()
+            .filter(|k| {
+                k.kiri >= lab.kanan
+                    && k.kiri < lab.kanan + 5.0 * lab.tinggi
+                    && (k.v() - lab.v()).abs() < 0.5 * lab.tinggi
+            })
+            .min_by(|a, b| a.kiri.total_cmp(&b.kiri))
+            .map(|k| Nilai {
+                isi: inti(&k.isi),
+                yakin: k.yakin,
+            })
+    } else {
+        Some(Nilai {
+            isi,
+            yakin: lab.yakin,
+        })
+    };
+    let mut f = field(NAMA, nilai);
+    if !f.nilai.is_empty() {
+        match f.nilai.chars().map(angka_dari).collect::<Option<String>>() {
+            Some(a) => {
+                if a.len() != 12 {
+                    f.catatan = Some("jumlah angkanya bukan 12");
+                } else if a != f.nilai {
+                    f.catatan = Some(DIKOREKSI);
+                }
+                f.nilai = a;
+            }
+            None => f.catatan = Some("format nomor tidak wajar"),
+        }
+    }
+    (true, f)
+}
+
 pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
     let Some(m) = cari_mrz(kata) else {
         return vec![];
@@ -719,6 +781,9 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
         &["TGLPENGELUARAN", "TANGGALPENGELUARAN", "DATEOFISSUE"],
     );
     let (label_kantor, kantor) = di_bawah(kata, &["KANTORYANGMENGELUARKAN", ISSUING_OFFICE]);
+    // Dua nomor ini hanya ada di paspor Indonesia.
+    let (label_registrasi, registrasi) = di_bawah(kata, &["REGNO", "NOREG"]);
+    let (label_nikim, nikim) = nikim(kata);
 
     let mut hasil = vec![
         periksa(field("Nomor Paspor", nilai(ambil(0..9))), nomor_sah),
@@ -733,15 +798,20 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
         tanggal_terbit(terbit, &berlaku),
         periksa(field("Berlaku Hingga", nilai(berlaku)), berlaku_sah),
         field("Kantor Penerbit", kantor),
+        // Isian yang lebih baru ditaruh di akhir, supaya kolom Excel yang sudah dipakai orang
+        // tidak bergeser.
+        nomor_registrasi(registrasi),
+        nikim,
     ];
     let boleh = [
         ("Tempat Lahir", label_tempat),
         ("Tanggal Terbit", label_terbit),
         ("Kantor Penerbit", label_kantor),
+        ("Nomor Registrasi", label_registrasi),
+        ("NIKIM", label_nikim),
     ];
     let curiga = ada_yang_hilang(&hasil, &boleh);
     tandai_kosong(&mut hasil, &boleh, curiga);
-    // Paling akhir, supaya kolom Excel yang sudah dipakai orang tidak bergeser.
     hasil.extend([baris1, baris2]);
     hasil
 }

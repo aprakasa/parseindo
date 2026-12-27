@@ -2304,6 +2304,7 @@ mod tests {
             t("ISSUING OFFICE", 1100.0, 425.0),
             t("1A11AB1234ABCD", 370.0, 460.0),
             t("JAKARTA", 1000.0, 460.0),
+            t("NIKIM 100012345678", 0.0, 500.0),
             t("P<IDNWULANDARI<<SITI<RAHAYU<<<<<<<<<<<<<<<<<", 0.0, 600.0),
             t(&baris2, 0.0, 640.0),
         ];
@@ -2319,6 +2320,8 @@ mod tests {
                 ("Tanggal Terbit", "22-03-2021"),
                 ("Berlaku Hingga", "22-03-2031"),
                 ("Kantor Penerbit", "JAKARTA"),
+                ("Nomor Registrasi", "1A11AB1234ABCD"),
+                ("NIKIM", "100012345678"),
                 ("MRZ Baris 2", &baris2.replace("1DN", "IDN")),
             ],
         );
@@ -2334,6 +2337,23 @@ mod tests {
         hilang.retain(|k| !matches!(k.isi.as_str(), "BANDUNG" | "JAKARTA"));
         assert_eq!(catatan(&hilang, "Tempat Lahir"), Some(TIDAK_TERBACA));
         assert_eq!(catatan(&hilang, "Kantor Penerbit"), Some(TIDAK_TERBACA));
+        // Nomor yang terpisah dari labelnya, yang salah baca, dan yang labelnya tidak ada.
+        let nikim = |ganti: &[Teks]| {
+            let mut teks = teks.to_vec();
+            teks.retain(|k| !k.isi.starts_with("NIKIM"));
+            teks.extend_from_slice(ganti);
+            let f = urai(&teks).field;
+            let f = f.iter().find(|f| f.nama == "NIKIM").unwrap().clone();
+            (f.nilai, f.catatan)
+        };
+        let label = t("NIKIM", 0.0, 500.0);
+        let pisah = [label.clone(), t("100012345678", 80.0, 500.0)];
+        assert_eq!(nikim(&pisah), ("100012345678".into(), None));
+        let huruf = nikim(&[t("N1KIM 1OOO12345678", 0.0, 500.0)]);
+        assert_eq!(huruf, ("100012345678".into(), Some(DIKOREKSI)));
+        assert!(nikim(&[t("NIKIM 10001234567", 0.0, 500.0)]).1.is_some());
+        assert_eq!(nikim(&[label]), (String::new(), Some(TIDAK_TERBACA)));
+        assert_eq!(nikim(&[]), (String::new(), None));
         // Nama di kode bawah berbeda dari yang tercetak, dan tanggal terbit mustahil.
         let mut beda = teks.to_vec();
         beda[1] = t("SITI RAHAYU WULANDARY", 370.0, 145.0);
