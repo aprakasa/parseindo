@@ -12,10 +12,17 @@ pub fn sel_excel(nilai: &str) -> String {
     let biasa = nilai.starts_with(char::is_alphabetic)
         && !nilai.contains(|c: char| c.is_ascii_digit() || c == '"');
     if biasa || nilai.is_empty() {
-        nilai
-    } else {
-        format!("=\"{}\"", nilai.replace('"', "\"\""))
+        return nilai;
     }
+    // Excel menolak teks lebih dari 255 karakter di dalam rumus, dan tempelannya gagal semua.
+    // Tanda kutip menjadi dua karakter, jadi potongannya dibuat separuhnya.
+    const POTONGAN: usize = 125;
+    let huruf: Vec<char> = nilai.chars().collect();
+    let potongan: Vec<String> = huruf
+        .chunks(POTONGAN)
+        .map(|p| format!("\"{}\"", String::from_iter(p).replace('"', "\"\"")))
+        .collect();
+    format!("={}", potongan.join("&"))
 }
 
 pub fn tabel_excel(teks: &str) -> String {
@@ -91,6 +98,17 @@ mod tests {
         assert_eq!(baris[5][kolom("Golongan Darah")], "AB");
         assert_eq!(baris[5][kolom("Tanggal Perkawinan")], "");
     }
+
+    #[test]
+    fn sel_panjang_dipecah() {
+        let sel = sel_excel(&"1\"".repeat(200));
+        let potongan: Vec<&str> = sel[1..].split("\"&\"").collect();
+        assert_eq!(potongan.len(), 4);
+        assert!(potongan.iter().all(|p| p.chars().count() <= 255));
+        assert_eq!(sel.matches('1').count(), 200);
+        assert_eq!(sel_excel(&"1".repeat(125)).matches('&').count(), 0);
+    }
+
     #[test]
     fn isi_dokumen_tidak_bisa_menjadi_rumus() {
         assert_eq!(sel_excel("=A1&\"x\""), "=\"=A1&\"\"x\"\"\"");
