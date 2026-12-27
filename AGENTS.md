@@ -96,7 +96,8 @@ Windows dan macOS berjalan saat ada tag atau pull request, atau secara manual da
 1. Naikkan `version` di `Cargo.toml`, perbarui `Cargo.lock`, lalu commit.
 2. Buat tag `vX.Y.Z` yang sama dengan versinya, lalu push. `rilis.yml` menjalankan tes, membuat
    paket untuk Windows x64, Windows ARM64, dan macOS ARM64, dan menyiapkan **draf** rilis.
-3. Periksa checksum, coba paketnya, tulis catatan rilisnya, lalu terbitkan. Situsnya mengikuti
-   rilis terbaru.
+3. Periksa checksum, coba paketnya, tulis catatan rilisnya, lalu terbitkan. Cara memasang di
+   catatannya berasal dari `.github/cara-memasang.md`; samakan dengan situs dan README. Situsnya
+   mengikuti rilis terbaru.
 
 Tag dan rilis hanya dibuat atau diterbitkan kalau pemilik repo memintanya.
