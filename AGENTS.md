@@ -55,6 +55,11 @@ dokumen asli; lulus tes fiktif saja belum membuktikan dokumen aslinya terbaca.
 Halaman-halaman BPKB hampir tidak punya nomor yang sama. Karena itu fotonya digabung menurut nama
 file, dan isinya hanya dipakai untuk menolak supaya data dua kendaraan tidak tercampur.
 
+Gambar yang tulisannya kecil, biasanya screenshot, dibaca dua kali: apa adanya, lalu diperbesar
+(`Mesin::baca`). Patokannya tinggi tulisan, bukan ukuran gambar, karena memperbesar tulisan yang
+sudah cukup besar malah bisa menurunkan ketepatan. Label kecil sering salah baca walau nilainya benar,
+jadi bila bisa, kenali nilai juga dari letak atau isinya, bukan dari labelnya saja.
+
 ## Aturan keamanan
 
 Foto dan PDF dianggap file yang tidak dipercaya.
@@ -100,5 +105,7 @@ Windows dan macOS berjalan saat ada tag atau pull request, atau secara manual da
 3. Periksa checksum, coba paketnya, tulis catatan rilisnya, lalu terbitkan. Cara memasang di
    catatannya berasal dari `.github/cara-memasang.md`; samakan dengan situs dan README. Situsnya
    mengikuti rilis terbaru.
+4. Bila tampilan atau fiturnya berubah, perbarui `docs/tangkapan-layar.png` dan isi situs. Push
+   perubahan itu setelah rilisnya terbit, karena situsnya langsung ikut berubah.
 
 Tag dan rilis hanya dibuat atau diterbitkan kalau pemilik repo memintanya.

@@ -106,6 +106,8 @@ ketahuan. **Cocokkan selalu dengan gambarnya sebelum dipakai.**
   dengan satu, dan BPKB dengan foto dari dua buku. Halaman pemilik BPKB dan NPWP lama sejauh
   ini baru diuji dengan dokumen fiktif. Laporan dari dokumen asli sangat membantu (lihat
   [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
+- Screenshot yang tulisannya kecil rawan salah atau tidak lengkap, dan peringatannya tidak selalu
+  muncul. Perbesar dulu dokumennya di layar, lalu potong pas di dokumennya, atau pakai file aslinya.
 - Angka Romawi di alamat kadang salah baca ("III" menjadi "II").
 - Tulisan tangan dan foto HEIC belum didukung.
 
