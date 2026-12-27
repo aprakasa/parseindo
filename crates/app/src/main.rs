@@ -36,6 +36,8 @@ struct Isian {
     awal: String,
     catatan: Option<&'static str>,
     perlu_dicek: bool,
+    /// Ditandai sudah dicek oleh pengguna.
+    dicek: bool,
 }
 
 impl From<Field> for Isian {
@@ -44,6 +46,7 @@ impl From<Field> for Isian {
             nama: f.nama,
             perlu_dicek: f.perlu_dicek(),
             catatan: f.catatan,
+            dicek: false,
             awal: f.nilai.clone(),
             nilai: f.nilai,
         }
@@ -57,6 +60,11 @@ impl Isian {
             nilai: self.nilai.clone(),
             catatan: self.catatan,
         }
+    }
+
+    /// Sudah diurus pengguna, jadi catatan dari hasil bacanya tidak berlaku lagi.
+    fn beres(&self) -> bool {
+        self.dicek || self.nilai != self.awal
     }
 }
 
@@ -175,7 +183,13 @@ impl Berkas {
         else {
             return None;
         };
-        let field = |isian: &Vec<Isian>| isian.iter().map(Isian::field).collect();
+        let field = |isian: &Vec<Isian>| {
+            let field = |f: &Isian| Field {
+                catatan: f.catatan.filter(|_| !f.beres()),
+                ..f.field()
+            };
+            isian.iter().map(field).collect()
+        };
         Some(Hasil {
             dokumen: Dokumen {
                 jenis: *jenis,
@@ -198,11 +212,11 @@ impl Berkas {
         };
         let kartu = isian
             .iter()
-            .filter(|f| f.perlu_dicek)
+            .filter(|f| f.perlu_dicek && !f.beres())
             .map(|f| f.nama.to_owned());
         let anggota = anggota.iter().enumerate().flat_map(|(n, a)| {
             a.iter()
-                .filter(|f| f.perlu_dicek)
+                .filter(|f| f.perlu_dicek && !f.beres())
                 .map(move |f| format!("{} anggota {}", f.nama, n + 1))
         });
         kartu.chain(anggota).collect()
@@ -651,8 +665,8 @@ impl Aplikasi {
             let letak = |(n, f): (usize, &Isian)| Letak {
                 berkas: i,
                 isian: n,
-                catatan: f.catatan,
-                perlu_dicek: f.perlu_dicek,
+                catatan: f.catatan.filter(|_| !f.beres()),
+                perlu_dicek: f.perlu_dicek && !f.beres(),
             };
             return isian.iter().enumerate().map(letak).collect();
         }
@@ -677,11 +691,13 @@ impl Aplikasi {
         gabung_bpkb(&field)
             .into_iter()
             .filter_map(|(n, f)| {
+                let isian = halaman[n].iter().position(|a| a.nama == f.nama)?;
+                let beres = halaman[n][isian].beres();
                 Some(Letak {
                     berkas: sebuku[n],
-                    isian: halaman[n].iter().position(|a| a.nama == f.nama)?,
-                    catatan: f.catatan,
-                    perlu_dicek: f.perlu_dicek(),
+                    isian,
+                    catatan: f.catatan.filter(|_| !beres),
+                    perlu_dicek: f.perlu_dicek() && !beres,
                 })
             })
             .collect()
@@ -1045,7 +1061,9 @@ impl Aplikasi {
                             .font_semibold();
                         ui.separator();
                         for f in a {
-                            let (catatan, perlu_dicek) = (f.catatan, f.perlu_dicek);
+                            let beres = f.beres();
+                            let catatan = f.catatan.filter(|_| !beres);
+                            let perlu_dicek = f.perlu_dicek && !beres;
                             baris_isian(ui, f, catatan, perlu_dicek);
                         }
                     });
@@ -1267,12 +1285,17 @@ fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian, catatan: Option<&'static str>, pe
             }
         });
         if let Some(catatan) = catatan {
-            ui.row().pl(148).children(|ui| {
+            ui.row().w_fill().pl(148).gap(8).children(|ui| {
                 let t = ui.theme();
                 if perlu_dicek {
                     ui.text(format_args!("Perlu dicek: {catatan}"))
                         .text_size(12)
-                        .text_color(t.warning);
+                        .text_color(t.warning)
+                        .w_fill();
+                    let tombol = ui.button("Sudah dicek").icon(IconName::Check);
+                    let tombol = tombol.ghost().small();
+                    let nama = format_args!("Sudah dicek: {}", f.nama);
+                    f.dicek = tombol.aria_label(nama).clicked();
                 } else {
                     ui.text(catatan).text_size(12).muted();
                 }
@@ -1383,6 +1406,7 @@ mod tes_tampilan {
             awal: nilai.into(),
             catatan: None,
             perlu_dicek: false,
+            dicek: false,
         }
     }
 
@@ -1441,6 +1465,40 @@ mod tes_tampilan {
             salinan(&mut h, "Salin teks").as_deref(),
             Some("PROVINSI\tJAWA BARAT")
         );
+    }
+
+    #[test]
+    fn tanda_perlu_dicek_hilang_setelah_diurus() {
+        let mut h = aplikasi(1);
+        let ragu = |nama, nilai| Isian {
+            catatan: Some("keyakinan rendah"),
+            perlu_dicek: true,
+            ..isian(nama, nilai)
+        };
+        let Status::Selesai { isian, anggota, .. } = &mut h.app.berkas[0].status else {
+            panic!("belum selesai");
+        };
+        *isian = vec![ragu("NIK", "327301"), ragu("Nama", "SITI")];
+        anggota[0] = vec![ragu("Agama", "ISLAM")];
+        h.frame();
+        let tanda = |h: &Harness<Aplikasi>| {
+            let label = h.all(Role::Label);
+            let tanda = |n: &str| n == "Perlu dicek: keyakinan rendah";
+            label.iter().filter(|l| l.name().is_some_and(tanda)).count()
+        };
+        assert_eq!((h.app.isian_perlu_dicek(0).len(), tanda(&h)), (3, 3));
+        h.click(Role::TextInput, "NIK");
+        h.key(cpui::Key::End);
+        h.type_text("5508900003");
+        h.click(Role::Button, "Sudah dicek: Nama");
+        h.frame();
+        assert_eq!(h.app.isian_perlu_dicek(0), ["Agama anggota 1"]);
+        assert_eq!(tanda(&h), 1);
+        h.click(Role::Button, "Sudah dicek: Agama");
+        h.frame();
+        assert!(!h.app.perlu_dicek(0));
+        assert_eq!(tanda(&h), 0);
+        assert_eq!(h.app.isian(0)[0].nilai, "3273015508900003");
     }
 
     #[test]
@@ -1704,7 +1762,8 @@ mod tes_antrean {
         assert!(uji.nilai().is_empty());
         uji.tambah(&foto);
         assert_eq!(uji.nilai(), [isi("BUDI")]);
-        assert!(uji.app.perlu_dicek(0));
+        // Yang sudah dibetulkan tidak ditandai lagi.
+        assert!(!uji.app.perlu_dicek(0));
         assert!(!uji.baca("dibaca ulang"));
     }
 
@@ -1829,6 +1888,11 @@ mod tes_antrean {
         uji.app.gabungkan(a, b);
         assert!(daftar(&uji.app).iter().all(|(_, letak)| letak.is_some()));
         assert!(uji.app.perlu_dicek(0));
+        let halaman = uji.app.letak_isian(0)[0].berkas;
+        if let Status::Selesai { isian, .. } = &mut uji.app.berkas[halaman].status {
+            isian[0].dicek = true;
+        }
+        assert!(!uji.app.perlu_dicek(0) && !uji.app.perlu_dicek(1));
         // Mengosongkan isian untuk mengetik ulang tidak menggantinya dengan nilai dari
         // halaman lain.
         uji.ketik(0, 0, "");
