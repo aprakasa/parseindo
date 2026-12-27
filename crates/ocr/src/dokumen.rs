@@ -2215,12 +2215,58 @@ mod tests {
                 ("Tanggal Lahir", "12-08-1974"),
                 ("Jenis Kelamin", "PEREMPUAN"),
                 ("Berlaku Hingga", "15-04-2012"),
+                (
+                    "MRZ Baris 1",
+                    "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<",
+                ),
+                ("MRZ Baris 2", baris2),
             ],
         );
         assert!(d.field.iter().all(|f| f.catatan.is_none()));
 
         let salah = mrz(&baris2.replace("L898902C3", "L898982C3"));
         assert_eq!(salah.field[0].catatan, Some("angka pemeriksa tidak cocok"));
+    }
+
+    #[test]
+    fn mrz_dirapikan_hanya_bila_pasti() {
+        let asli1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
+        // Tanpa nomor pribadi, seperti paspor Indonesia pada umumnya.
+        let asli2 = "L898902C36UTO7408122F1204159<<<<<<<<<<<<<<08";
+        let baca = |a: &str, b: &str, nama: Option<&str>| {
+            let mut teks = vec![t(a, 0.0, 300.0), t(b, 0.0, 330.0)];
+            if let Some(n) = nama {
+                teks.extend([t("NAMA LENGKAP/FULL NAME", 400.0, 0.0), t(n, 400.0, 30.0)]);
+            }
+            let d = urai(&teks);
+            let ambil = |n: &str| {
+                let f = d.field.iter().find(|f| f.nama == n).unwrap();
+                (f.nilai.clone(), f.catatan.is_some())
+            };
+            (ambil("MRZ Baris 1"), ambil("MRZ Baris 2"))
+        };
+        let pasti = |s: &str| (s.to_owned(), false);
+        assert_eq!(baca(asli1, asli2, None), (pasti(asli1), pasti(asli2)));
+
+        // "<" di ujung kurang atau lebih, dan O terbaca 0.
+        let kurang2 = asli2.replace("<<<<", "<<<").replace("UTO", "UT0");
+        let lebih2 = asli2.replace("9<<", "9<<<<");
+        let kurang1 = asli1.trim_end_matches('<').to_owned() + "<<<";
+        let nama = Some("ANNA MARIA ERIKSSON");
+        assert_eq!(baca(&kurang1, &kurang2, nama), (pasti(asli1), pasti(asli2)));
+        assert_eq!(baca(asli1, &lebih2, None).1, pasti(asli2));
+        // Tanpa nama tercetak, "<" yang hilang bisa saja di antara nama.
+        assert_eq!(baca(&kurang1, asli2, None).0, (asli1.to_owned(), true));
+        let menyatu = asli1.replace("ANNA<MARIA", "ANNAMARIA");
+        assert!(baca(&menyatu, asli2, nama).0.1);
+        // Pengisi yang terbaca sebagai huruf.
+        let sampah = format!("{}K<<", &asli1[..41]);
+        assert_eq!(baca(&sampah, asli2, nama).0, pasti(asli1));
+        // Nomor pribadi yang salah baca, dan angka pemeriksa yang hilang.
+        let pribadi = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+        assert!(baca(asli1, &pribadi.replace("ZE18", "ZE13"), None).1.1);
+        assert!(baca(asli1, asli2.trim_end_matches("08"), None).1.1);
+        assert!(baca(asli1, &pribadi.replace("<<<<<", "<<<<"), None).1.1);
     }
 
     /// Halaman data paspor Indonesia (data fiktif): label dwibahasa di atas nilainya.
@@ -2238,12 +2284,10 @@ mod tests {
         };
         let (a, b, c) = ("X4820915<", "900815", "310322");
         // Huruf I pada IDN terbaca sebagai angka 1.
-        let baris2 = format!(
-            "{a}{}1DN{b}{}F{c}{}<<<<<<<<<<<<<<00",
-            angka(a),
-            angka(b),
-            angka(c)
-        );
+        let (pa, pb, pc) = (angka(a), angka(b), angka(c));
+        let kosong = "<".repeat(14);
+        let akhir = angka(&format!("{a}{pa}{b}{pb}{c}{pc}{kosong}0"));
+        let baris2 = format!("{a}{pa}1DN{b}{pb}F{c}{pc}{kosong}0{akhir}");
         let teks = [
             t("NAMA LENGKAP/FULL NAME", 400.0, 100.0),
             t("SITI RAHAYU WULANDARI", 370.0, 145.0),
@@ -2275,6 +2319,7 @@ mod tests {
                 ("Tanggal Terbit", "22-03-2021"),
                 ("Berlaku Hingga", "22-03-2031"),
                 ("Kantor Penerbit", "JAKARTA"),
+                ("MRZ Baris 2", &baris2.replace("1DN", "IDN")),
             ],
         );
         assert!(d.field.iter().all(|f| f.catatan.is_none()), "{:?}", d.field);

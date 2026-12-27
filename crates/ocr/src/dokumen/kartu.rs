@@ -348,12 +348,25 @@ pub(super) fn urai_bpjs(kata: &[Kata]) -> Vec<Field> {
 /// Dua baris kode di bawah halaman data paspor (MRZ, ICAO 9303). Tiap nomor punya
 /// angka pemeriksa, jadi salah baca bisa dipastikan.
 struct Mrz {
-    nama: Option<String>,
+    baris1: Option<Baris1>,
     baris2: Vec<char>,
     yakin: f32,
 }
 
+/// Baris pertama MRZ: jenis dokumen, negara, dan nama.
+struct Baris1 {
+    /// Deretan "<" di ujungnya sudah dirapikan.
+    isi: String,
+    nama: String,
+    /// Panjangnya memang 44 saat dibaca, jadi tidak ada "<" yang terlewat.
+    pas: bool,
+    yakin: f32,
+}
+
+const PANJANG_MRZ: usize = 44;
 const PEMERIKSA: &str = "angka pemeriksa tidak cocok";
+const PANJANG_LAIN: &str = "jumlah karakternya meragukan";
+const NAMA_BEDA: &str = "tidak sama dengan nama yang tercetak";
 
 fn angka_periksa(isi: &[char]) -> u32 {
     isi.iter()
@@ -417,46 +430,110 @@ fn cari_mrz(kata: &[Kata]) -> Option<Mrz> {
         }
         // Kode negara selalu huruf ("1DN" adalah IDN).
         for h in &mut c[10..13] {
-            *h = match *h {
-                '1' => 'I',
-                '0' => 'O',
-                '2' => 'Z',
-                '5' => 'S',
-                '6' => 'G',
-                '8' => 'B',
-                h => h,
-            };
+            *h = huruf_dari(*h);
         }
         if lolos(&c).iter().filter(|l| **l).count() < 2 {
             return None;
         }
-        let nama = baris[..i]
+        let baris1 = baris[..i]
             .iter()
             .rev()
             .find(|(n, _)| n.starts_with('P') && n.contains("<<") && n.chars().count() > 10)
-            .map(|(n, _)| nama_mrz(&n.chars().skip(5).collect::<String>()));
+            .map(|(n, yakin)| rapikan_baris1(n, *yakin));
         Some(Mrz {
-            nama,
+            baris1,
             baris2: c,
             yakin: *yakin,
         })
     })
 }
 
-/// "RAHAYU<<SITI<WULAN<<<" menjadi "SITI WULAN RAHAYU".
-fn nama_mrz(isi: &str) -> String {
-    let (belakang, depan) = isi.split_once("<<").unwrap_or((isi, ""));
-    let rapikan = |s: &str| {
+/// Angka yang terbaca di tempat yang pasti berisi huruf.
+fn huruf_dari(c: char) -> char {
+    match c {
+        '1' => 'I',
+        '0' => 'O',
+        '2' => 'Z',
+        '5' => 'S',
+        '6' => 'G',
+        '8' => 'B',
+        c => c,
+    }
+}
+
+/// Baris pertama tidak pernah berisi angka. "P<IDNRAHAYU<<SITI<WULAN<<<" bernama
+/// "SITI WULAN RAHAYU".
+fn rapikan_baris1(mentah: &str, yakin: f32) -> Baris1 {
+    let huruf: Vec<char> = mentah.chars().map(huruf_dari).collect();
+    let (kepala, isi) = huruf.split_at(5);
+    let kepala: String = kepala.iter().collect();
+    let isi: String = isi.iter().collect();
+    let (belakang, depan) = isi.split_once("<<").unwrap_or((&isi, ""));
+    // Pengisi "<" di ujung kadang terbaca sebagai huruf; buang apa pun setelah "<<".
+    let depan = depan.split("<<").next().unwrap_or("").trim_matches('<');
+    let kata = |s: &str| {
         s.split('<')
             .filter(|b| !b.is_empty())
             .collect::<Vec<_>>()
             .join(" ")
     };
-    // Pengisi "<" di ujung kadang terbaca sebagai huruf; buang apa pun setelah "<<".
-    let depan = depan.split("<<").next().unwrap_or("");
-    format!("{} {}", rapikan(depan), rapikan(belakang))
+    let nama = format!("{} {}", kata(depan), kata(belakang))
         .trim()
-        .to_owned()
+        .to_owned();
+
+    let mut rapi = format!("{kepala}{belakang}");
+    if !depan.is_empty() {
+        rapi = format!("{rapi}<<{depan}");
+    }
+    let panjang = rapi.chars().count();
+    let wajar = panjang <= PANJANG_MRZ && rapi.chars().all(|c| matches!(c, 'A'..='Z' | '<'));
+    if wajar {
+        rapi.push_str(&"<".repeat(PANJANG_MRZ - panjang));
+    } else {
+        rapi = huruf.iter().collect();
+    }
+    Baris1 {
+        isi: rapi,
+        nama,
+        pas: wajar && huruf.len() == PANJANG_MRZ,
+        yakin,
+    }
+}
+
+/// Baris kedua utuh, dan catatannya bila ada yang tidak bisa dipastikan. Hampir semua isinya
+/// ikut dihitung dalam angka pemeriksa terakhir.
+fn rapikan_baris2(mentah: &[char]) -> (String, Option<&'static str>) {
+    let mut c = mentah.to_vec();
+    let n = c.len();
+    let mut catatan = None;
+    if n != PANJANG_MRZ {
+        // Nomor pribadi yang kosong hanya berisi "<", jadi jumlahnya bisa dikembalikan. Dua
+        // karakter terakhir adalah angka pemeriksa; "<" di sana bisa jadi sisa deretannya.
+        if n >= 30 && c[28..n - 2].iter().all(|h| *h == '<') && c[n - 2] != '<' {
+            let ekor = [c[n - 2], c[n - 1]];
+            c.truncate(28);
+            c.resize(42, '<');
+            c.extend(ekor);
+        } else {
+            catatan = Some(PANJANG_LAIN);
+        }
+    }
+    if catatan.is_none() {
+        for p in [42, 43] {
+            c[p] = angka_dari(c[p]).unwrap_or(c[p]);
+        }
+        let pribadi_kosong = c[28..43].iter().all(|h| *h == '<');
+        let gabungan = [&c[..10], &c[13..20], &c[21..43]].concat();
+        let sah = lolos(&c) == [true; 3]
+            && (pribadi_kosong || cocok(&c[28..42], c[42]))
+            && cocok(&gabungan, c[43])
+            && c.iter().all(|h| matches!(h, 'A'..='Z' | '0'..='9' | '<'))
+            // Kewarganegaraan dan jenis kelamin tidak ikut dihitung.
+            && c[10..13].iter().all(|h| !h.is_ascii_digit())
+            && matches!(c[20], 'M' | 'F' | 'X' | '<');
+        catatan = (!sah).then_some(PEMERIKSA);
+    }
+    (c.into_iter().collect(), catatan)
 }
 
 pub(super) fn kenali_paspor(kata: &[Kata]) -> bool {
@@ -600,13 +677,37 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
 
     // Nama di kode bawah tidak punya angka pemeriksa, jadi dibandingkan dengan yang
     // tercetak di atasnya.
-    let mut nama = field("Nama", m.nama.as_ref().and_then(|n| nilai(n.clone())));
-    if let (_, Some(tercetak)) = di_bawah(kata, &["NAMALENGKAP"])
+    let mut nama = field(
+        "Nama",
+        m.baris1.as_ref().and_then(|b| nilai(b.nama.clone())),
+    );
+    let tercetak = di_bawah(kata, &["NAMALENGKAP"]).1;
+    if let Some(tercetak) = &tercetak
         && !nama.nilai.is_empty()
         && inti(&tercetak.isi) != inti(&nama.nilai)
     {
-        nama.catatan = Some("tidak sama dengan nama yang tercetak");
+        nama.catatan = Some(NAMA_BEDA);
     }
+
+    let mut baris1 = field(
+        "MRZ Baris 1",
+        m.baris1.as_ref().map(|b| Nilai {
+            isi: b.isi.clone(),
+            yakin: b.yakin,
+        }),
+    );
+    if let Some(b) = &m.baris1 {
+        // Kata-kata yang sama persis membuktikan "<" di antaranya tidak ada yang hilang.
+        let sama = tercetak.is_some_and(|t| t.isi.to_uppercase() == b.nama);
+        if nama.catatan == Some(NAMA_BEDA) {
+            baris1.catatan = nama.catatan;
+        } else if !b.pas && !sama {
+            baris1.catatan = Some(PANJANG_LAIN);
+        }
+    }
+    let (isi, catatan) = rapikan_baris2(c);
+    let mut baris2 = field("MRZ Baris 2", nilai(isi));
+    baris2.catatan = catatan;
     let warga = match ambil(10..13).as_str() {
         "IDN" => "INDONESIA".to_owned(),
         lain => lain.to_owned(),
@@ -640,6 +741,8 @@ pub(super) fn urai_paspor(kata: &[Kata]) -> Vec<Field> {
     ];
     let curiga = ada_yang_hilang(&hasil, &boleh);
     tandai_kosong(&mut hasil, &boleh, curiga);
+    // Paling akhir, supaya kolom Excel yang sudah dipakai orang tidak bergeser.
+    hasil.extend([baris1, baris2]);
     hasil
 }
 
