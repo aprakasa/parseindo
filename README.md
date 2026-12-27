@@ -20,13 +20,25 @@ structured fields ready to copy. Nothing leaves your computer.*
 | Akta kelahiran | Tanggal terbilang diubah ke angka dan dicocokkan dengan NIK |
 | SIM | Format tanggal |
 | STNK dan BPKB | Format nomor polisi, nomor BPKB, dan panjang nomor rangka |
-| NPWP | Panjang nomor |
+| NPWP | Panjang nomor; di kartu badan terbitan baru, nomor 15 dan 16 digit dicocokkan |
 | BPJS Kesehatan | NIK dicocokkan dengan tanggal lahir |
 | Paspor | Angka pemeriksa di dua baris kode bawah (MRZ) |
 
 Dokumen lain tetap dibaca dan ditampilkan sebagai teks per baris.
 
 Format masukan: JPG, PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
+
+### BPKB dengan beberapa foto
+
+Foto-foto dari satu BPKB bisa digabung menjadi satu hasil dan satu baris Excel:
+
+- Otomatis, bila nama filenya memuat nama yang sama dan hanya berbeda nomor halaman, misalnya
+  `01_bpkb_budi.jpg` dan `02_bpkb_budi.jpg`.
+- Dengan tombol **Gabungkan**, untuk nama file lain seperti foto dari WhatsApp. Tombol
+  **Pisahkan** mengeluarkan satu foto dari gabungannya.
+
+Foto dengan nomor polisi, rangka, mesin, BPKB, atau faktur yang berbeda tidak digabung sendiri.
+Bila tetap Anda gabungkan, isian yang berbeda ditandai.
 
 ## Memasang
 
@@ -46,8 +58,8 @@ disarankan). Mac dengan prosesor Intel tidak didukung, karena ONNX Runtime tidak
 menyediakannya.
 
 Sejauh ini aplikasinya baru dicoba langsung di Windows x64 dan Ubuntu x64 (lewat WSL). Di
-macOS, yang sudah diuji baru pembacaan dokumennya. Versi ARM64 untuk Windows dan Linux
-belum pernah dijalankan.
+macOS, aplikasinya sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi ARM64
+untuk Windows dan Linux belum pernah dijalankan.
 
 Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS
 Gatekeeper bisa menampilkan peringatan. Cocokkan dulu checksum-nya dengan file `.sha256`
@@ -57,6 +69,8 @@ di halaman rilis. Di macOS, izinkan lewat System Settings > Privacy & Security.
 
 - Tidak ada akses internet, telemetri, atau akun.
 - Isi dokumen hanya ada di memori selama aplikasi terbuka dan tidak ditulis ke disk.
+- Hasil berkas yang dibuang dari daftar tetap diingat sampai aplikasi ditutup, supaya tidak
+  dibaca ulang bila ditambahkan lagi.
 - Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Parseindo/tema.txt` dalam
   `%LOCALAPPDATA%` (Windows), `~/Library/Application Support` (macOS), atau `~/.config`
   (Linux).
@@ -70,8 +84,9 @@ meragukan ditandai "Perlu dicek", tetapi salah baca pada nama dan alamat tidak s
 ketahuan. **Cocokkan selalu dengan gambarnya sebelum dipakai.**
 
 - Parser KK dan paspor baru diuji dengan masing-masing satu dokumen asli terbitan lama.
-- Parser akta, STNK, BPKB, NPWP, dan BPJS sejauh ini baru diuji dengan
-  dokumen fiktif. Laporan dari dokumen asli sangat membantu (lihat
+- Parser NPWP terbitan baru diuji dengan tiga dokumen asli, STNK dengan dua, BPJS dan akta
+  dengan satu, dan BPKB dengan foto dari dua buku. Halaman pemilik BPKB dan NPWP lama sejauh
+  ini baru diuji dengan dokumen fiktif. Laporan dari dokumen asli sangat membantu (lihat
   [CONTRIBUTING.md](CONTRIBUTING.md), jangan kirim dokumennya).
 - Angka Romawi di alamat kadang salah baca ("III" menjadi "II").
 - Tulisan tangan dan foto HEIC belum didukung.

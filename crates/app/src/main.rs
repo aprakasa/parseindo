@@ -1,13 +1,15 @@
 // Tanpa jendela konsol di versi rilis.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod buku;
 mod gambar;
+mod ingatan;
 mod mesin;
 mod salin;
 mod tema;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
@@ -15,18 +17,22 @@ use cpui::{
     Align, App, AppControl, Bitmap, Color, CursorIcon, FileDialog, IconName, Options, Scrollbar,
     Sizing, Ui, Waker,
 };
-use parseindo_ocr::dokumen::{Field, Jenis};
+use parseindo_ocr::dokumen::{Dokumen, Field, Jenis, gabung_bpkb};
 use parseindo_ocr::sumber::{self, Sumber};
 use parseindo_ocr::tanpa_panik;
 
 use gambar::Gambar;
+use ingatan::{Ingatan, Kunci};
 use mesin::Hasil;
 use salin::{sel_excel, tabel_excel, tabel_kk};
 use tema::Tema;
 
+#[derive(Clone)]
 struct Isian {
     nama: &'static str,
     nilai: String,
+    /// Sebelum diubah pengguna.
+    awal: String,
     catatan: Option<&'static str>,
     perlu_dicek: bool,
 }
@@ -37,9 +43,28 @@ impl From<Field> for Isian {
             nama: f.nama,
             perlu_dicek: f.perlu_dicek(),
             catatan: f.catatan,
+            awal: f.nilai.clone(),
             nilai: f.nilai,
         }
     }
+}
+
+impl Isian {
+    fn field(&self) -> Field {
+        Field {
+            nama: self.nama,
+            nilai: self.nilai.clone(),
+            catatan: self.catatan,
+        }
+    }
+}
+
+/// Satu baris isian yang ditampilkan. Untuk BPKB yang digabung, isinya bisa milik halaman lain.
+struct Letak {
+    berkas: usize,
+    isian: usize,
+    catatan: Option<&'static str>,
+    perlu_dicek: bool,
 }
 
 enum Status {
@@ -55,6 +80,13 @@ enum Status {
     Gagal(String),
 }
 
+/// Yang diminta lewat bilah BPKB.
+enum Aksi {
+    /// Dengan buku berkas ini.
+    Gabungkan(usize),
+    Pisahkan,
+}
+
 enum Tugas {
     /// PDF yang jumlah halamannya belum diketahui.
     BukaPdf(PathBuf),
@@ -65,12 +97,25 @@ struct Berkas {
     id: usize,
     /// Sama untuk semua halaman dari satu PDF.
     asal: usize,
+    /// Kosong bila keterangan filenya tidak bisa dibaca.
+    kunci: Option<Kunci>,
     nama: String,
     /// Kosong untuk halaman PDF yang belum diproses.
     gambar: Option<Gambar>,
     /// Pekerjaan yang belum dimulai.
     tugas: Option<Tugas>,
     status: Status,
+    /// Sama untuk foto-foto dari satu BPKB.
+    buku: Option<usize>,
+    /// Pernah dipisahkan pengguna, jadi jangan digabung sendiri lagi.
+    dipisah: bool,
+}
+
+/// Satu pekerjaan yang diambil dari antrean.
+struct Kerja {
+    id: usize,
+    kunci: Option<Kunci>,
+    tugas: Tugas,
 }
 
 /// Bagian lebar jendela untuk daftar berkas dan gambar.
@@ -78,15 +123,61 @@ const LEBAR_KIRI: f32 = 0.45;
 const ZOOM: std::ops::RangeInclusive<f32> = 0.25..=6.0;
 
 impl Berkas {
-    fn perlu_dicek(&self) -> bool {
-        let gambar_buruk = matches!(
-            self.status,
+    fn ambil_tugas(&mut self) -> Option<Kerja> {
+        Some(Kerja {
+            id: self.id,
+            tugas: self.tugas.take()?,
+            kunci: self.kunci.clone(),
+        })
+    }
+
+    fn bpkb(&self) -> Option<&[Isian]> {
+        match &self.status {
             Status::Selesai {
-                peringatan: Some(_),
+                jenis: Jenis::Bpkb,
+                isian,
                 ..
-            }
-        );
-        gambar_buruk || !self.isian_perlu_dicek().is_empty()
+            } => Some(isian),
+            _ => None,
+        }
+    }
+
+    /// Folder, nama buku, dan nomor halaman, bila nama fotonya menunjukkan itu.
+    fn halaman_bpkb(&self) -> Option<(&Path, String, u32)> {
+        let Some(Gambar::Foto(path)) = &self.gambar else {
+            return None;
+        };
+        self.bpkb()?;
+        let (nama, halaman) = buku::nama_halaman(&self.nama)?;
+        Some((path.parent()?, nama, halaman))
+    }
+
+    /// Hasil baca beserta perubahan pengguna, untuk dipakai lagi tanpa OCR.
+    fn hasil(&self) -> Option<Hasil> {
+        let Status::Selesai {
+            jenis,
+            isian,
+            anggota,
+            teks,
+            peringatan,
+        } = &self.status
+        else {
+            return None;
+        };
+        let field = |isian: &Vec<Isian>| isian.iter().map(Isian::field).collect();
+        Some(Hasil {
+            dokumen: Dokumen {
+                jenis: *jenis,
+                field: field(isian),
+                anggota: anggota.iter().map(field).collect(),
+            },
+            teks: teks.clone(),
+            peringatan: *peringatan,
+            halaman: match &self.gambar {
+                Some(Gambar::Halaman(jpeg)) => Some(jpeg.clone()),
+                _ => None,
+            },
+        })
     }
 
     /// Nama isian yang kosong atau diragukan.
@@ -110,13 +201,14 @@ impl Berkas {
 /// Hasil pekerjaan dari thread latar, beserta id berkasnya.
 enum Kabar {
     Halaman(usize, anyhow::Result<Vec<Sumber>>),
-    Hasil(usize, Box<anyhow::Result<Hasil>>),
+    Hasil(usize, Option<Kunci>, Box<anyhow::Result<Hasil>>),
     /// Kosong bila gambarnya tidak bisa dibuka.
     Gambar(usize, Option<Bitmap>),
 }
 
 struct Aplikasi {
     berkas: Vec<Berkas>,
+    ingatan: Ingatan,
     terpilih: usize,
     id_berikut: usize,
     tampil_teks: bool,
@@ -140,6 +232,7 @@ impl Aplikasi {
         let (kirim, kabar) = channel();
         let mut app = Self {
             berkas: vec![],
+            ingatan: Ingatan::default(),
             terpilih: 0,
             id_berikut: 0,
             tampil_teks: false,
@@ -179,6 +272,7 @@ impl Aplikasi {
             self.berkas.push(Berkas {
                 id,
                 asal: id,
+                kunci: Kunci::baru(&path),
                 nama,
                 gambar: foto.then_some(Gambar::Foto(path)),
                 status: if tugas.is_some() {
@@ -190,28 +284,31 @@ impl Aplikasi {
                     )
                 },
                 tugas,
+                buku: None,
+                dipisah: false,
             });
         }
         if let Some(b) = self.berkas.get(pertama) {
             self.gulir_ke = Some(b.id);
             self.terpilih = pertama;
             self.tampil_teks = false;
+            self.pulihkan();
         }
     }
 
     /// Pekerjaan berikutnya: berkas yang sedang dilihat dulu, lalu menurut urutan.
-    fn ambil_tugas(&mut self) -> Option<(usize, Tugas)> {
+    fn ambil_tugas(&mut self) -> Option<Kerja> {
         let dilihat = self.terpilih.min(self.berkas.len());
         let (depan, belakang) = self.berkas.split_at_mut(dilihat);
         belakang
             .iter_mut()
             .take(1)
-            .find_map(|b| Some((b.id, b.tugas.take()?)))
+            .find_map(Berkas::ambil_tugas)
             .or_else(|| {
                 depan
                     .iter_mut()
                     .chain(belakang)
-                    .find_map(|b| Some((b.id, b.tugas.take()?)))
+                    .find_map(Berkas::ambil_tugas)
             })
     }
 
@@ -229,7 +326,7 @@ impl Aplikasi {
     /// Berkas yang dibersihkan otomatis keluar dari antrean.
     fn jalankan(&mut self, bangun: &Waker) {
         if !self.bekerja
-            && let Some((id, tugas)) = self.ambil_tugas()
+            && let Some(Kerja { id, kunci, tugas }) = self.ambil_tugas()
         {
             self.bekerja = true;
             self.di_latar(bangun, move || match tugas {
@@ -237,7 +334,7 @@ impl Aplikasi {
                     let buka = tanpa_panik("PDF ini gagal dibuka.", || Sumber::buka(&path));
                     Kabar::Halaman(id, buka.flatten())
                 }
-                Tugas::Baca(sumber) => Kabar::Hasil(id, Box::new(mesin::proses(&sumber))),
+                Tugas::Baca(sumber) => Kabar::Hasil(id, kunci, Box::new(mesin::proses(&sumber))),
             });
         }
         self.buka_gambar(bangun);
@@ -269,9 +366,9 @@ impl Aplikasi {
                     self.bekerja = false;
                     self.terima_halaman(id, hasil);
                 }
-                Kabar::Hasil(id, hasil) => {
+                Kabar::Hasil(id, kunci, hasil) => {
                     self.bekerja = false;
-                    self.terima(id, *hasil);
+                    self.terima(id, kunci, *hasil);
                 }
                 Kabar::Gambar(id, gambar) => {
                     self.membuka = None;
@@ -294,12 +391,14 @@ impl Aplikasi {
             }
         };
         let (nama, jumlah) = (self.berkas[i].nama.clone(), halaman.len());
+        let kunci = self.berkas[i].kunci.clone();
         let baru: Vec<Berkas> = halaman
             .into_iter()
             .enumerate()
             .map(|(n, sumber)| Berkas {
                 id: self.id_baru(),
                 asal: id,
+                kunci: kunci.as_ref().map(|k| k.halaman(n)),
                 nama: if jumlah == 1 {
                     nama.clone()
                 } else {
@@ -308,24 +407,60 @@ impl Aplikasi {
                 gambar: None,
                 tugas: Some(Tugas::Baca(sumber)),
                 status: Status::Antre,
+                buku: None,
+                dipisah: false,
             })
             .collect();
         self.berkas.splice(i..=i, baru);
         if self.terpilih > i {
             self.terpilih += jumlah - 1;
         }
+        self.pulihkan();
     }
 
-    fn terima(&mut self, id: usize, hasil: anyhow::Result<Hasil>) {
-        // Berkas bisa saja sudah dibersihkan selagi diproses.
-        let Some(berkas) = self.berkas.iter_mut().find(|b| b.id == id) else {
-            return;
-        };
+    fn terima(&mut self, id: usize, kunci: Option<Kunci>, hasil: anyhow::Result<Hasil>) {
+        if let Some(i) = self.berkas.iter().position(|b| b.id == id) {
+            self.isi(i, hasil);
+        } else if let (Some(kunci), Ok(hasil)) = (kunci, hasil) {
+            // Berkasnya dibuang selagi diproses.
+            self.ingatan.simpan(kunci, hasil);
+        }
+        self.pulihkan();
+    }
+
+    /// Mengisi berkas dalam antrean yang hasilnya sudah ada: pernah dibuang dari daftar,
+    /// atau file yang sama masih ada di daftar.
+    fn pulihkan(&mut self) {
+        for i in 0..self.berkas.len() {
+            let Berkas {
+                kunci: Some(kunci),
+                tugas: Some(Tugas::Baca(_)),
+                ..
+            } = &self.berkas[i]
+            else {
+                continue;
+            };
+            let hasil = self
+                .berkas
+                .iter()
+                .filter(|b| b.kunci.as_ref() == Some(kunci))
+                .find_map(Berkas::hasil)
+                .or_else(|| self.ingatan.ambil(kunci));
+            if let Some(hasil) = hasil {
+                self.berkas[i].tugas = None;
+                self.isi(i, Ok(hasil));
+            }
+        }
+        self.kelompokkan();
+    }
+
+    fn isi(&mut self, i: usize, hasil: anyhow::Result<Hasil>) {
+        let berkas = &mut self.berkas[i];
         let isian = |f: Vec<Field>| f.into_iter().map(Isian::from).collect();
         berkas.status = match hasil {
             Ok(h) => {
                 if let Some(isi) = h.halaman {
-                    berkas.gambar = Some(Gambar::Halaman(isi.into()));
+                    berkas.gambar = Some(Gambar::Halaman(isi));
                 }
                 Status::Selesai {
                     jenis: h.dokumen.jenis,
@@ -340,22 +475,250 @@ impl Aplikasi {
     }
 
     /// Mengeluarkan satu baris dari daftar; file aslinya tidak disentuh. Bila sedang
-    /// diproses, hasilnya nanti diabaikan oleh `terima`.
+    /// diproses, hasilnya nanti diingat oleh `terima`.
     fn buang(&mut self, id: usize) {
         let Some(i) = self.berkas.iter().position(|b| b.id == id) else {
             return;
         };
-        self.berkas.remove(i);
+        let berkas = self.berkas.remove(i);
+        self.ingat(berkas);
         if i == self.terpilih {
             self.tampil_teks = false;
         }
         self.terpilih = terpilih_setelah_buang(self.terpilih, i, self.berkas.len());
     }
 
+    fn bersihkan(&mut self) {
+        for berkas in std::mem::take(&mut self.berkas) {
+            self.ingat(berkas);
+        }
+        self.terpilih = 0;
+    }
+
+    fn ingat(&mut self, berkas: Berkas) {
+        if let Some(hasil) = berkas.hasil()
+            && let Some(kunci) = berkas.kunci
+        {
+            self.ingatan.simpan(kunci, hasil);
+        }
+    }
+
+    /// Letak semua foto dari buku yang sama, termasuk `i` sendiri.
+    fn sebuku(&self, i: usize) -> Vec<usize> {
+        match self.berkas[i].buku {
+            None => vec![i],
+            buku => (0..self.berkas.len())
+                .filter(|&j| self.berkas[j].buku == buku)
+                .collect(),
+        }
+    }
+
+    /// Halaman keberapa dari berapa, bila fotonya bagian dari BPKB yang digabung.
+    fn letak_di_buku(&self, i: usize) -> Option<(usize, usize)> {
+        let sebuku = self.sebuku(i);
+        let n = sebuku.iter().position(|&j| j == i)? + 1;
+        (sebuku.len() > 1).then_some((n, sebuku.len()))
+    }
+
+    /// Menggabungkan foto BPKB yang namanya hanya berbeda nomor halaman.
+    fn kelompokkan(&mut self) {
+        let nomor = |app: &Self, i: usize| app.berkas[i].halaman_bpkb().map(|(_, _, n)| n);
+        let field = |app: &Self, i: usize| -> Option<Vec<Field>> {
+            Some(app.berkas[i].bpkb()?.iter().map(Isian::field).collect())
+        };
+        let cocok = |app: &Self, i: usize, j: usize| {
+            let (a, b) = (&app.berkas[i], &app.berkas[j]);
+            if a.dipisah || b.dipisah || (a.buku.is_some() && a.buku == b.buku) {
+                return false;
+            }
+            let (Some(x), Some(y)) = (a.halaman_bpkb(), b.halaman_bpkb()) else {
+                return false;
+            };
+            (x.0, &x.1) == (y.0, &y.1)
+                && app.sebuku(i).into_iter().all(|m| {
+                    app.sebuku(j).into_iter().all(|n| {
+                        nomor(app, m) != nomor(app, n)
+                            && matches!((field(app, m), field(app, n)),
+                                (Some(a), Some(b)) if !buku::bertentangan(&a, &b))
+                    })
+                })
+        };
+        loop {
+            let n = self.berkas.len();
+            let pasangan = (0..n)
+                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                .find(|&(i, j)| cocok(self, i, j));
+            let Some((i, j)) = pasangan else {
+                break;
+            };
+            self.satukan(i, j);
+        }
+    }
+
+    /// Menjadikan buku berkas `i` dan `j` satu, dan menaruh semua fotonya berurutan.
+    fn satukan(&mut self, i: usize, j: usize) {
+        let mut letak = self.sebuku(i);
+        for n in self.sebuku(j) {
+            if !letak.contains(&n) {
+                letak.push(n);
+            }
+        }
+        let halaman: Option<Vec<u32>> = letak
+            .iter()
+            .map(|&n| self.berkas[n].halaman_bpkb().map(|(_, _, n)| n))
+            .collect();
+        let mut id: Vec<usize> = letak.iter().map(|&n| self.berkas[n].id).collect();
+        if let Some(halaman) = halaman {
+            let mut urut: Vec<(u32, usize)> = halaman.into_iter().zip(id).collect();
+            urut.sort_by_key(|(n, _)| *n);
+            id = urut.into_iter().map(|(_, id)| id).collect();
+        }
+        let buku = self.id_baru();
+        let awal = letak.into_iter().min().unwrap_or(0);
+        self.pindahkan(&id, awal);
+        for b in self.berkas.iter_mut().filter(|b| id.contains(&b.id)) {
+            b.buku = Some(buku);
+        }
+    }
+
+    /// Menaruh berkas dengan urutan `id` mulai dari baris `awal`. Pilihan mengikuti
+    /// berkasnya.
+    fn pindahkan(&mut self, id: &[usize], awal: usize) {
+        let dilihat = self.berkas.get(self.terpilih).map(|b| b.id);
+        let (mut pindah, mut sisa): (Vec<_>, Vec<_>) = std::mem::take(&mut self.berkas)
+            .into_iter()
+            .partition(|b| id.contains(&b.id));
+        pindah.sort_by_key(|b| id.iter().position(|i| *i == b.id));
+        let awal = awal.min(sisa.len());
+        sisa.splice(awal..awal, pindah);
+        self.berkas = sisa;
+        if let Some(i) = self.berkas.iter().position(|b| Some(b.id) == dilihat) {
+            self.terpilih = i;
+        }
+    }
+
+    /// Digabung sendiri oleh pengguna.
+    fn gabungkan(&mut self, id: usize, id_lain: usize) {
+        let letak = |id| self.berkas.iter().position(|b| b.id == id);
+        let (Some(i), Some(j)) = (letak(id), letak(id_lain)) else {
+            return;
+        };
+        if self.berkas[i].bpkb().is_none() || self.berkas[j].bpkb().is_none() {
+            return;
+        }
+        self.satukan(i, j);
+        for n in self.sebuku(self.berkas.iter().position(|b| b.id == id).unwrap_or(i)) {
+            self.berkas[n].dipisah = false;
+        }
+    }
+
+    /// Mengeluarkan satu foto dari bukunya.
+    fn pisahkan(&mut self, id: usize) {
+        let Some(i) = self.berkas.iter().position(|b| b.id == id) else {
+            return;
+        };
+        let sebuku = self.sebuku(i);
+        self.berkas[i].buku = None;
+        self.berkas[i].dipisah = true;
+        // Tepat di bawah sisa bukunya.
+        self.pindahkan(&[id], sebuku.last().copied().unwrap_or(i));
+    }
+
+    /// Isian yang ditampilkan untuk berkas `i`. Untuk BPKB yang digabung, tiap isian memakai
+    /// milik salah satu halamannya, jadi perubahan pengguna tetap ada walau halamannya
+    /// ditambah atau dipisahkan.
+    fn letak_isian(&self, i: usize) -> Vec<Letak> {
+        let Status::Selesai { isian, .. } = &self.berkas[i].status else {
+            return vec![];
+        };
+        let sebuku = self.sebuku(i);
+        let halaman: Vec<&[Isian]> = sebuku
+            .iter()
+            .filter_map(|&n| self.berkas[n].bpkb())
+            .collect();
+        if sebuku.len() < 2 || halaman.len() != sebuku.len() {
+            let letak = |(n, f): (usize, &Isian)| Letak {
+                berkas: i,
+                isian: n,
+                catatan: f.catatan,
+                perlu_dicek: f.perlu_dicek,
+            };
+            return isian.iter().enumerate().map(letak).collect();
+        }
+        // Halamannya dipilih dari hasil baca awal. Kalau dari isi sekarang, isiannya bisa
+        // berganti saat pengguna mengosongkannya untuk mengetik ulang.
+        let kosong = |nama: &str| {
+            let mut sama = halaman.iter().flat_map(|h| *h).filter(|f| f.nama == nama);
+            sama.all(|f| f.awal.is_empty())
+        };
+        let field: Vec<Vec<Field>> = halaman
+            .iter()
+            .map(|h| {
+                let mut field: Vec<Field> = h.iter().map(Isian::field).collect();
+                for (f, isian) in field.iter_mut().zip(*h) {
+                    if !kosong(f.nama) {
+                        f.nilai.clone_from(&isian.awal);
+                    }
+                }
+                field
+            })
+            .collect();
+        gabung_bpkb(&field)
+            .into_iter()
+            .filter_map(|(n, f)| {
+                Some(Letak {
+                    berkas: sebuku[n],
+                    isian: halaman[n].iter().position(|a| a.nama == f.nama)?,
+                    catatan: f.catatan,
+                    perlu_dicek: f.perlu_dicek(),
+                })
+            })
+            .collect()
+    }
+
+    /// Salinan isian yang ditampilkan, untuk disalin ke clipboard.
+    fn isian(&self, i: usize) -> Vec<Isian> {
+        self.letak_isian(i)
+            .into_iter()
+            .filter_map(|l| match &self.berkas[l.berkas].status {
+                Status::Selesai { isian, .. } => isian.get(l.isian).cloned(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Nama isian berkas `i` yang harus dicek. Di BPKB yang digabung, tiap isian hanya
+    /// dihitung di halaman asalnya.
+    fn isian_perlu_dicek(&self, i: usize) -> Vec<String> {
+        let berkas = &self.berkas[i];
+        let (Some(isian), 2..) = (berkas.bpkb(), self.sebuku(i).len()) else {
+            return berkas.isian_perlu_dicek();
+        };
+        self.letak_isian(i)
+            .into_iter()
+            .filter(|l| l.berkas == i && l.perlu_dicek)
+            .map(|l| isian[l.isian].nama.to_owned())
+            .collect()
+    }
+
+    fn perlu_dicek(&self, i: usize) -> bool {
+        let gambar_buruk = matches!(
+            self.berkas[i].status,
+            Status::Selesai {
+                peringatan: Some(_),
+                ..
+            }
+        );
+        gambar_buruk || !self.isian_perlu_dicek(i).is_empty()
+    }
+
     /// Jumlah berkas yang dimasukkan dan keadaannya, misalnya
     /// "3 berkas (5 halaman) · 1 diproses · 2 perlu dicek".
     fn ringkasan(&self) -> String {
         let hitung = |f: &dyn Fn(&Berkas) -> bool| self.berkas.iter().filter(|b| f(b)).count();
+        let perlu_dicek = (0..self.berkas.len())
+            .filter(|&i| self.perlu_dicek(i))
+            .count();
         let asal: HashSet<usize> = self.berkas.iter().map(|b| b.asal).collect();
         let mut bagian = vec![if asal.len() == self.berkas.len() {
             format!("{} berkas", asal.len())
@@ -364,7 +727,7 @@ impl Aplikasi {
         }];
         for (jumlah, keterangan) in [
             (hitung(&|b| matches!(b.status, Status::Antre)), "diproses"),
-            (hitung(&Berkas::perlu_dicek), "perlu dicek"),
+            (perlu_dicek, "perlu dicek"),
             (hitung(&|b| matches!(b.status, Status::Gagal(_))), "gagal"),
         ] {
             if jumlah > 0 {
@@ -408,14 +771,16 @@ impl Aplikasi {
                 .w_fill();
             let tombol = ui.button("Bersihkan").ghost().small();
             if tombol.tooltip("Buang semua dari daftar").clicked() {
-                self.berkas.clear();
-                self.terpilih = 0;
+                self.bersihkan();
             }
         });
         const TINGGI: f32 = 32.0;
         const JARAK: f32 = 4.0;
         let tinggi = self.berkas.len() as f32 * (TINGGI + JARAK) - JARAK + 16.0;
         let (mut pilih, mut buang) = (None, None);
+        let keterangan: Vec<_> = (0..self.berkas.len())
+            .map(|i| (self.letak_di_buku(i), self.label_status(i, ui)))
+            .collect();
         ui.scroll()
             .w_fill()
             .h(tinggi.clamp(0.0, 180.0))
@@ -436,12 +801,16 @@ impl Aplikasi {
                                 .muted()
                                 .w(28)
                                 .text_align(Align::End);
+                            let (di_buku, (label, warna, penjelasan)) = &keterangan[i];
+                            // Halaman lanjutan BPKB menjorok di bawah halaman pertamanya.
+                            if di_buku.is_some_and(|(n, _)| n > 1) {
+                                ui.column().w(4);
+                            }
                             ui.text(&b.nama).text_sm().truncate().w_fill();
-                            let (label, warna, penjelasan) = label_status(b, ui);
                             ui.text(label)
                                 .text_sm()
-                                .text_color(warna)
-                                .when_some(penjelasan, |s, isi| s.tooltip(isi));
+                                .text_color(*warna)
+                                .when_some(penjelasan.as_ref(), |s, isi| s.tooltip(isi));
                             let silang = ui.button("Buang dari daftar").icon(IconName::Close);
                             let silang = silang.icon_only().ghost().small();
                             if silang.tooltip("Buang dari daftar").clicked() {
@@ -468,6 +837,88 @@ impl Aplikasi {
             self.terpilih = i;
             self.tampil_teks = false;
         }
+    }
+
+    /// Label pendek di daftar, dan penjelasannya saat kursor di atasnya.
+    fn label_status(&self, i: usize, ui: &Ui<'_>) -> (String, Color, Option<String>) {
+        let t = ui.theme();
+        match &self.berkas[i].status {
+            Status::Antre => ("memproses".into(), t.muted_foreground, None),
+            Status::Gagal(pesan) => ("gagal".into(), t.danger, Some(pesan.clone())),
+            Status::Selesai {
+                jenis,
+                peringatan: Some(pesan),
+                ..
+            } => (
+                label_kurang_jelas(*jenis),
+                t.warning,
+                Some((*pesan).to_owned()),
+            ),
+            Status::Selesai { jenis, .. } => {
+                let dicek = self.isian_perlu_dicek(i);
+                if !dicek.is_empty() {
+                    let label = format!("{} perlu dicek", dicek.len());
+                    return (label, t.warning, Some(ringkas_nama(&dicek)));
+                }
+                let label = match self.letak_di_buku(i) {
+                    Some((n, dari)) => format!("BPKB {n}/{dari}"),
+                    None => jenis.nama().into(),
+                };
+                (label, t.muted_foreground, None)
+            }
+        }
+    }
+
+    /// Keterangan halaman BPKB, dengan tombol untuk menggabungkan dan memisahkan.
+    fn bilah_bpkb(&self, i: usize, ui: &mut Ui<'_>) -> Option<Aksi> {
+        let sebuku = self.sebuku(i);
+        // Satu pilihan untuk tiap buku lain.
+        let mut lain: Vec<(usize, String)> = vec![];
+        for (n, b) in self.berkas.iter().enumerate() {
+            let halaman = self.sebuku(n);
+            if b.bpkb().is_none() || sebuku.contains(&n) || halaman[0] != n {
+                continue;
+            }
+            let nama = match halaman.len() {
+                1 => format!("{}. {}", n + 1, b.nama),
+                jumlah => format!("{}. {} ({jumlah} halaman)", n + 1, b.nama),
+            };
+            lain.push((b.id, nama));
+        }
+        let keterangan = match self.letak_di_buku(i) {
+            Some((n, dari)) => {
+                format!("Halaman {n} dari {dari}. Isian di bawah gabungan semuanya.")
+            }
+            None if lain.is_empty() => {
+                "Baru satu halaman. Tambahkan foto halaman lainnya untuk melengkapi isian.".into()
+            }
+            None => "Baru satu halaman. Gabungkan dengan halaman lain dari buku yang sama.".into(),
+        };
+        let mut aksi = None;
+        ui.row().w_fill().px(16).py(8).gap(8).children(|ui| {
+            ui.text(keterangan).text_sm().muted().w_fill();
+            if sebuku.len() > 1 {
+                let tombol = ui.button("Pisahkan").ghost().small();
+                let tombol = tombol.tooltip("Keluarkan halaman ini dari gabungan");
+                if tombol.clicked() {
+                    aksi = Some(Aksi::Pisahkan);
+                }
+            }
+            if !lain.is_empty() {
+                let tombol = ui.button("Gabungkan").outline().small().response();
+                ui.dropdown_menu(&tombol).align(Align::End).children(|ui| {
+                    for (id, nama) in &lain {
+                        ui.key(*id, |ui| {
+                            if ui.menu_item(nama).clicked() {
+                                aksi = Some(Aksi::Gabungkan(*id));
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        ui.separator();
+        aksi
     }
 
     fn panel_gambar(&mut self, ui: &mut Ui<'_>) {
@@ -511,12 +962,12 @@ impl Aplikasi {
     }
 
     fn panel_hasil(&mut self, ui: &mut Ui<'_>) {
-        let Some(berkas) = self.berkas.get_mut(self.terpilih) else {
+        let i = self.terpilih;
+        let Some(berkas) = self.berkas.get(i) else {
             return;
         };
         let id = berkas.id;
-        let tampil_teks = &mut self.tampil_teks;
-        let (jenis, isian, anggota, teks, peringatan) = match &mut berkas.status {
+        let (jenis, peringatan) = match &berkas.status {
             Status::Antre => {
                 ui.column().fill().center().gap(12).children(|ui| {
                     ui.spinner();
@@ -532,40 +983,17 @@ impl Aplikasi {
                 return;
             }
             Status::Selesai {
-                jenis,
-                isian,
-                anggota,
-                teks,
-                peringatan,
-            } => (*jenis, isian, anggota, &*teks, *peringatan),
+                jenis, peringatan, ..
+            } => (*jenis, *peringatan),
         };
-        let mentah = *tampil_teks || isian.is_empty();
-        ui.key(("hasil", id), |ui| {
-            ui.row().w_fill().px(16).py(8).gap(8).children(|ui| {
-                ui.text(jenis.nama()).font_semibold().w_fill();
-                if !isian.is_empty() {
-                    let label = if mentah { "Lihat field" } else { "Lihat teks" };
-                    if ui.button(label).ghost().small().clicked() {
-                        *tampil_teks = !*tampil_teks;
-                    }
-                }
-                if mentah {
-                    let petunjuk = Some("Baris dan kolom mengikuti gambar");
-                    tombol_salin(ui, "Salin untuk Excel", petunjuk, || tabel_excel(teks));
-                    tombol_salin(ui, "Salin teks", None, || teks.clone());
-                } else {
-                    let petunjuk = Some(if anggota.is_empty() {
-                        "Satu baris, tiap field satu kolom"
-                    } else {
-                        "Data kartu di atas, lalu tabel anggota keluarga"
-                    });
-                    tombol_salin(ui, "Salin untuk Excel", petunjuk, || {
-                        salin_excel(isian, anggota)
-                    });
-                    tombol_salin(ui, "Salin semua", None, || salin_semua(isian, anggota));
-                }
-            });
+        let letak = self.letak_isian(i);
+        let mentah = self.tampil_teks || letak.is_empty();
+        let aksi = ui.key(("hasil", id), |ui| {
+            self.kepala_hasil(i, jenis, mentah, ui);
             ui.separator();
+            let aksi = (jenis == Jenis::Bpkb)
+                .then(|| self.bilah_bpkb(i, ui))
+                .flatten();
             if let Some(pesan) = peringatan {
                 let warna = ui.theme().warning;
                 let pita = ui.row().w_fill().px(16).py(8).gap(8).bg(warna.alpha(0.12));
@@ -577,13 +1005,20 @@ impl Aplikasi {
             }
             let area = ui.scroll().fill().p(16).scrollbar(Scrollbar::Auto);
             if mentah {
-                ui_teks(area, teks);
-                return;
+                if let Status::Selesai { teks, .. } = &self.berkas[i].status {
+                    ui_teks(area, teks);
+                }
+                return aksi;
             }
             area.gap(8).children(|ui| {
-                for f in isian.iter_mut() {
-                    baris_isian(ui, f);
+                for l in &letak {
+                    if let Status::Selesai { isian, .. } = &mut self.berkas[l.berkas].status {
+                        baris_isian(ui, &mut isian[l.isian], l.catatan, l.perlu_dicek);
+                    }
                 }
+                let Status::Selesai { anggota, .. } = &mut self.berkas[i].status else {
+                    return;
+                };
                 let jumlah = anggota.len();
                 for (n, a) in anggota.iter_mut().enumerate() {
                     ui.column().w_fill().pt(16).gap(8).children(|ui| {
@@ -591,15 +1026,63 @@ impl Aplikasi {
                             .font_semibold();
                         ui.separator();
                         for f in a {
-                            baris_isian(ui, f);
+                            let (catatan, perlu_dicek) = (f.catatan, f.perlu_dicek);
+                            baris_isian(ui, f, catatan, perlu_dicek);
                         }
                     });
                 }
             });
+            aksi
         });
+        match aksi {
+            Some(Aksi::Gabungkan(lain)) => self.gabungkan(id, lain),
+            Some(Aksi::Pisahkan) => self.pisahkan(id),
+            None => {}
+        }
+    }
+
+    /// Jenis dokumen dan tombol-tombol untuk menyalinnya.
+    fn kepala_hasil(&mut self, i: usize, jenis: Jenis, mentah: bool, ui: &mut Ui<'_>) {
+        let mut ganti = false;
+        let app = &*self;
+        let Status::Selesai {
+            isian,
+            anggota,
+            teks,
+            ..
+        } = &app.berkas[i].status
+        else {
+            return;
+        };
+        ui.row().w_fill().px(16).py(8).gap(8).children(|ui| {
+            ui.text(jenis.nama()).font_semibold().w_fill();
+            if !isian.is_empty() {
+                let label = if mentah { "Lihat field" } else { "Lihat teks" };
+                ganti = ui.button(label).ghost().small().clicked();
+            }
+            if mentah {
+                let petunjuk = Some("Baris dan kolom mengikuti gambar");
+                tombol_salin(ui, "Salin untuk Excel", petunjuk, || tabel_excel(teks));
+                tombol_salin(ui, "Salin teks", None, || teks.clone());
+            } else {
+                let petunjuk = Some(if anggota.is_empty() {
+                    "Satu baris, tiap field satu kolom"
+                } else {
+                    "Data kartu di atas, lalu tabel anggota keluarga"
+                });
+                tombol_salin(ui, "Salin untuk Excel", petunjuk, || {
+                    salin_excel(&app.isian(i), anggota)
+                });
+                tombol_salin(ui, "Salin semua", None, || {
+                    salin_semua(&app.isian(i), anggota)
+                });
+            }
+        });
+        if ganti {
+            self.tampil_teks = !self.tampil_teks;
+        }
     }
 }
-
 fn ui_teks(area: cpui::Container<'_, '_>, teks: &str) {
     area.gap(4).children(|ui| {
         for b in teks.lines() {
@@ -673,33 +1156,6 @@ fn kosong(ui: &mut Ui<'_>) {
     }
 }
 
-/// Label pendek di daftar, dan penjelasannya saat kursor di atasnya.
-fn label_status(b: &Berkas, ui: &Ui<'_>) -> (String, Color, Option<String>) {
-    let t = ui.theme();
-    match &b.status {
-        Status::Antre => ("memproses".into(), t.muted_foreground, None),
-        Status::Gagal(pesan) => ("gagal".into(), t.danger, Some(pesan.clone())),
-        Status::Selesai {
-            jenis,
-            peringatan: Some(pesan),
-            ..
-        } => (
-            label_kurang_jelas(*jenis),
-            t.warning,
-            Some((*pesan).to_owned()),
-        ),
-        Status::Selesai { jenis, .. } => {
-            let dicek = b.isian_perlu_dicek();
-            if dicek.is_empty() {
-                (jenis.nama().into(), t.muted_foreground, None)
-            } else {
-                let label = format!("{} perlu dicek", dicek.len());
-                (label, t.warning, Some(ringkas_nama(&dicek)))
-            }
-        }
-    }
-}
-
 /// Semua field yang terisi sebagai "Nama: nilai", termasuk perubahan pengguna.
 fn salin_semua(isian: &[Isian], anggota: &[Vec<Isian>]) -> String {
     let bagian = |isian: &[Isian]| {
@@ -768,7 +1224,7 @@ fn ikon_salin(ui: &mut Ui<'_>, label: &str, petunjuk: Option<&str>, ikon_saja: b
 }
 
 /// Satu baris: label, kotak isian, tombol salin, dan alasan bila perlu dicek.
-fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian) {
+fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian, catatan: Option<&'static str>, perlu_dicek: bool) {
     ui.column().w_fill().gap(2).children(|ui| {
         ui.row().w_fill().gap(8).children(|ui| {
             ui.text(f.nama).text_sm().muted().w(140);
@@ -780,10 +1236,10 @@ fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian) {
                 ui.copy_text(&f.nilai);
             }
         });
-        if let Some(catatan) = f.catatan {
+        if let Some(catatan) = catatan {
             ui.row().pl(148).children(|ui| {
                 let t = ui.theme();
-                if f.perlu_dicek {
+                if perlu_dicek {
                     ui.text(format_args!("Perlu dicek: {catatan}"))
                         .text_size(12)
                         .text_color(t.warning);
@@ -895,6 +1351,7 @@ mod tes_tampilan {
         Isian {
             nama,
             nilai: nilai.into(),
+            awal: nilai.into(),
             catatan: None,
             perlu_dicek: false,
         }
@@ -907,6 +1364,7 @@ mod tes_tampilan {
             app.berkas.push(Berkas {
                 id,
                 asal: id,
+                kunci: None,
                 nama: nama.into(),
                 gambar: None,
                 tugas: None,
@@ -919,6 +1377,8 @@ mod tes_tampilan {
                     teks: "PROVINSI\tJAWA BARAT".into(),
                     peringatan: None,
                 },
+                buku: None,
+                dipisah: false,
             });
         }
         Harness::with(Setup::new().size(1100, 760), app)
@@ -990,5 +1450,349 @@ mod tes_tampilan {
         h.scroll_at((800.0, 500.0), 0.0, 120.0);
         h.settle();
         assert_ne!(letak(&h), awal);
+    }
+}
+
+/// Antrean tanpa OCR: hasil bacanya dikarang.
+#[cfg(test)]
+mod tes_antrean {
+    use cpui_test::{Harness, Role, Setup};
+
+    use super::*;
+
+    struct Uji {
+        app: Aplikasi,
+        folder: PathBuf,
+    }
+
+    impl Drop for Uji {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.folder).ok();
+        }
+    }
+
+    impl Uji {
+        fn baru(nama: &str) -> Self {
+            let folder =
+                std::env::temp_dir().join(format!("parseindo-cpui-{nama}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let mut app = Aplikasi::baru(vec![], Tema::Terang);
+            // Antrean tidak dijalankan sendiri, supaya tesnya tidak memanggil OCR.
+            app.bekerja = true;
+            Self { app, folder }
+        }
+
+        /// Foto sungguhan yang isinya hanya satu warna.
+        fn foto(&self, nama: &str, sisi: u32) -> PathBuf {
+            let path = self.folder.join(nama);
+            // BMP 24 bit tanpa kompresi.
+            let baris = (sisi * 3).div_ceil(4) * 4;
+            let mut isi = b"BM".to_vec();
+            for n in [54 + baris * sisi, 0, 54, 40, sisi, sisi, 1 | 24 << 16] {
+                isi.extend(n.to_le_bytes());
+            }
+            isi.extend([0; 24]);
+            isi.resize((54 + baris * sisi) as usize, 200);
+            std::fs::write(&path, isi).unwrap();
+            path
+        }
+
+        fn tambah(&mut self, path: &Path) {
+            self.app.tambah(vec![path.to_owned()]);
+        }
+
+        fn tambah_foto(&mut self, nama: &[&str]) {
+            for (n, nama) in nama.iter().enumerate() {
+                let path = self.foto(nama, 4 + n as u32);
+                self.tambah(&path);
+            }
+        }
+
+        /// Mengerjakan satu tugas dengan hasil karangan. `false` bila antreannya kosong.
+        fn baca(&mut self, nilai: &str) -> bool {
+            let Some(kerja) = self.app.ambil_tugas() else {
+                return false;
+            };
+            self.app.terima(kerja.id, kerja.kunci, Ok(hasil(nilai)));
+            true
+        }
+
+        /// Seperti `baca`, untuk berkas tertentu.
+        fn baca_hasil(&mut self, nama: &str, hasil: Hasil) {
+            let berkas = self.app.berkas.iter_mut().find(|b| b.nama == nama);
+            let kerja = berkas.unwrap().ambil_tugas().unwrap();
+            self.app.terima(kerja.id, kerja.kunci, Ok(hasil));
+        }
+
+        fn id(&self, nama: &str) -> usize {
+            self.app.berkas.iter().find(|b| b.nama == nama).unwrap().id
+        }
+
+        fn buang(&mut self, i: usize) {
+            self.app.buang(self.app.berkas[i].id);
+        }
+
+        /// Seperti mengetik di isian ke-`n` yang ditampilkan untuk berkas ke-`i`.
+        fn ketik(&mut self, i: usize, n: usize, nilai: &str) {
+            let l = &self.app.letak_isian(i)[n];
+            let Status::Selesai { isian, .. } = &mut self.app.berkas[l.berkas].status else {
+                panic!("belum selesai");
+            };
+            isian[l.isian].nilai = nilai.into();
+        }
+
+        /// Nilai isian pertama tiap berkas; `None` bila belum dibaca.
+        fn nilai(&self) -> Vec<Option<String>> {
+            let nilai = |b: &Berkas| Some(b.hasil()?.dokumen.field[0].nilai.clone());
+            self.app.berkas.iter().map(nilai).collect()
+        }
+    }
+
+    fn daftar(app: &Aplikasi) -> Vec<(&str, Option<(usize, usize)>)> {
+        (0..app.berkas.len())
+            .map(|i| (app.berkas[i].nama.as_str(), app.letak_di_buku(i)))
+            .collect()
+    }
+
+    /// Isian yang ditampilkan untuk berkas ke-`i`.
+    fn isian(app: &Aplikasi, i: usize) -> Vec<String> {
+        app.isian(i).into_iter().map(|f| f.nilai).collect()
+    }
+
+    fn hasil(nilai: &str) -> Hasil {
+        Hasil {
+            dokumen: Dokumen {
+                jenis: Jenis::Ktp,
+                field: vec![Field {
+                    nama: "Nama",
+                    nilai: nilai.into(),
+                    catatan: Some("keyakinan rendah"),
+                }],
+                anggota: vec![],
+            },
+            teks: nilai.into(),
+            peringatan: None,
+            halaman: None,
+        }
+    }
+
+    fn isi(nilai: &str) -> Option<String> {
+        Some(nilai.into())
+    }
+
+    /// Halaman BPKB: isian yang tidak disebut dianggap tidak ikut terfoto.
+    fn bpkb(isi: &[(&str, &str)]) -> Hasil {
+        let field = ["Nomor Polisi", "Merk", "Nomor Rangka", "Nomor BPKB"].map(|nama| {
+            let nilai = isi.iter().find(|(n, _)| *n == nama).map(|(_, v)| *v);
+            Field {
+                nama,
+                nilai: nilai.unwrap_or_default().into(),
+                catatan: nilai
+                    .is_none()
+                    .then_some("tidak ada di halaman yang difoto"),
+            }
+        });
+        let mut hasil = hasil("");
+        hasil.dokumen.jenis = Jenis::Bpkb;
+        hasil.dokumen.field = field.into();
+        hasil
+    }
+
+    const DEPAN: &[(&str, &str)] = &[("Nomor Polisi", "D 1846 QZB"), ("Merk", "TOYOTA")];
+    const RANGKA: &str = "MHKM5EA3JJK081562";
+
+    #[test]
+    fn berkas_yang_dibuang_kembali_beserta_suntingannya() {
+        let mut uji = Uji::baru("suntingan");
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [None]);
+        assert!(uji.baca("BUDl"));
+        uji.ketik(0, 0, "BUDI");
+        uji.buang(0);
+        assert!(uji.nilai().is_empty());
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [isi("BUDI")]);
+        assert!(uji.app.perlu_dicek(0));
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[test]
+    fn bersihkan_juga_diingat_dan_file_yang_berubah_dibaca_ulang() {
+        let mut uji = Uji::baru("bersihkan");
+        let (a, b) = (uji.foto("a.bmp", 8), uji.foto("b.bmp", 8));
+        for (foto, nilai) in [(&a, "A"), (&b, "B")] {
+            uji.tambah(foto);
+            assert!(uji.baca(nilai));
+        }
+        uji.app.bersihkan();
+        uji.foto("b.bmp", 16);
+        uji.tambah(&a);
+        uji.tambah(&b);
+        assert_eq!(uji.nilai(), [isi("A"), None]);
+        assert!(uji.baca("B baru"));
+        assert_eq!(uji.nilai(), [isi("A"), isi("B baru")]);
+    }
+
+    #[test]
+    fn file_yang_sama_cukup_dibaca_sekali() {
+        let mut uji = Uji::baru("sama");
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        uji.tambah(&foto);
+        assert!(uji.baca("A"));
+        assert_eq!(uji.nilai(), [isi("A"), isi("A")]);
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[test]
+    fn halaman_pdf_kembali_beserta_gambarnya() {
+        let mut uji = Uji::baru("pdf");
+        let pdf = uji.foto("a.pdf", 8);
+        let buka = |uji: &mut Uji| {
+            uji.tambah(&pdf);
+            let kerja = uji.app.ambil_tugas().unwrap();
+            assert!(matches!(kerja.tugas, Tugas::BukaPdf(_)));
+            let halaman = vec![Sumber::Foto(PathBuf::new()); 3];
+            uji.app.terima_halaman(kerja.id, Ok(halaman));
+        };
+        buka(&mut uji);
+        for n in [1u8, 2] {
+            let mut hasil = hasil(&format!("hal. {n}"));
+            hasil.halaman = Some([n].into());
+            let kerja = uji.app.ambil_tugas().unwrap();
+            uji.app.terima(kerja.id, kerja.kunci, Ok(hasil));
+        }
+        uji.app.bersihkan();
+        buka(&mut uji);
+        // Halaman ketiga belum sempat dibaca.
+        assert_eq!(uji.nilai(), [isi("hal. 1"), isi("hal. 2"), None]);
+        for (n, b) in uji.app.berkas[..2].iter().enumerate() {
+            assert!(matches!(&b.gambar, Some(Gambar::Halaman(g)) if g[..] == [n as u8 + 1]));
+        }
+    }
+
+    #[test]
+    fn dibuang_selagi_diproses_lalu_ditambah_lagi() {
+        let mut uji = Uji::baru("diproses");
+        let foto = uji.foto("a.bmp", 8);
+        uji.tambah(&foto);
+        let kerja = uji.app.ambil_tugas().unwrap();
+        uji.buang(0);
+        uji.tambah(&foto);
+        assert_eq!(uji.nilai(), [None]);
+        uji.app.terima(kerja.id, kerja.kunci, Ok(hasil("A")));
+        assert_eq!(uji.nilai(), [isi("A")]);
+        assert!(!uji.baca("dibaca ulang"));
+    }
+
+    #[test]
+    fn foto_bpkb_digabung_menurut_nama_file() {
+        let mut uji = Uji::baru("buku");
+        uji.tambah_foto(&[
+            "01_bpkb_budi.bmp",
+            "01_bpkb_sari.bmp",
+            "02_bpkb_budi.bmp",
+            "02_bpkb_sari.bmp",
+        ]);
+        let sari = [("Nomor Polisi", "B 2719 KXR"), ("Merk", "HONDA")];
+        uji.baca_hasil("02_bpkb_sari.bmp", bpkb(&[("Nomor BPKB", "P05318846")]));
+        uji.baca_hasil("01_bpkb_budi.bmp", bpkb(DEPAN));
+        uji.baca_hasil("01_bpkb_sari.bmp", bpkb(&sari));
+        uji.baca_hasil("02_bpkb_budi.bmp", bpkb(&[("Nomor Rangka", RANGKA)]));
+        assert_eq!(
+            daftar(&uji.app),
+            [
+                ("01_bpkb_budi.bmp", Some((1, 2))),
+                ("02_bpkb_budi.bmp", Some((2, 2))),
+                ("01_bpkb_sari.bmp", Some((1, 2))),
+                ("02_bpkb_sari.bmp", Some((2, 2))),
+            ]
+        );
+        for i in [0, 1] {
+            assert_eq!(isian(&uji.app, i), ["D 1846 QZB", "TOYOTA", RANGKA, ""]);
+        }
+        assert_eq!(isian(&uji.app, 3), ["B 2719 KXR", "HONDA", "", "P05318846"]);
+        // Yang dilihat tetap foto yang sama, walau letaknya berubah.
+        assert_eq!(
+            uji.app.berkas[uji.app.terpilih].nama,
+            uji.app.berkas.last().unwrap().nama
+        );
+        // Satu baris Excel untuk satu buku.
+        let excel = salin_excel(&uji.app.isian(0), &[]);
+        assert_eq!(excel.lines().count(), 1);
+        for nilai in ["D 1846 QZB", "TOYOTA", RANGKA] {
+            assert_eq!(excel.matches(nilai).count(), 1, "{nilai}");
+        }
+    }
+
+    #[test]
+    fn bpkb_yang_bertentangan_tidak_digabung_sendiri() {
+        let mut uji = Uji::baru("tentang");
+        uji.tambah_foto(&["01_bpkb_budi.bmp", "02_bpkb_budi.bmp"]);
+        uji.baca_hasil("01_bpkb_budi.bmp", bpkb(DEPAN));
+        uji.baca_hasil("02_bpkb_budi.bmp", bpkb(&[("Nomor Polisi", "B 2719 KXR")]));
+        assert!(daftar(&uji.app).iter().all(|(_, letak)| letak.is_none()));
+        // Pengguna tetap boleh menggabungkannya, tetapi bedanya terlihat.
+        let (a, b) = (uji.id("01_bpkb_budi.bmp"), uji.id("02_bpkb_budi.bmp"));
+        uji.app.gabungkan(a, b);
+        assert!(daftar(&uji.app).iter().all(|(_, letak)| letak.is_some()));
+        assert!(uji.app.perlu_dicek(0));
+        // Mengosongkan isian untuk mengetik ulang tidak menggantinya dengan nilai dari
+        // halaman lain.
+        uji.ketik(0, 0, "");
+        assert_eq!(isian(&uji.app, 0)[0], "");
+    }
+
+    /// Lewat tombolnya, supaya bilah dan menunya ikut teruji.
+    #[test]
+    fn suntingan_tetap_ada_saat_bpkb_digabung_dan_dipisah() {
+        let mut uji = Uji::baru("pisah");
+        uji.tambah_foto(&["depan.bmp", "ktp.bmp", "belakang.bmp"]);
+        uji.baca_hasil("belakang.bmp", bpkb(&[("Nomor Rangka", RANGKA)]));
+        uji.baca_hasil("depan.bmp", bpkb(DEPAN));
+        uji.baca_hasil("ktp.bmp", hasil("SITI"));
+        // KTP tidak bisa ikut digabung.
+        let (depan, ktp) = (uji.id("depan.bmp"), uji.id("ktp.bmp"));
+        uji.app.gabungkan(depan, ktp);
+        assert!(daftar(&uji.app).iter().all(|(_, letak)| letak.is_none()));
+
+        let app = std::mem::replace(&mut uji.app, Aplikasi::baru(vec![], Tema::Terang));
+        let mut h = Harness::with(Setup::new().size(1100, 760), app);
+        h.click(Role::Label, "depan.bmp");
+        h.click(Role::Button, "Gabungkan");
+        h.settle();
+        h.click(Role::MenuItem, "3. belakang.bmp");
+        h.settle();
+        assert_eq!(isian(&h.app, 0), ["D 1846 QZB", "TOYOTA", RANGKA, ""]);
+        // Mengubah isian milik halaman lain, dan mengisi yang kosong.
+        for (nama, tambahan) in [("Nomor Rangka", "X"), ("Nomor BPKB", "N08152647")] {
+            h.click(Role::TextInput, nama);
+            h.key(cpui::Key::End);
+            h.type_text(tambahan);
+        }
+        let rangka = format!("{RANGKA}X");
+        let lengkap = ["D 1846 QZB", "TOYOTA", &rangka, "N08152647"];
+        assert_eq!(isian(&h.app, 1), lengkap);
+
+        h.click(Role::Label, "belakang.bmp");
+        h.click(Role::Button, "Pisahkan");
+        h.settle();
+        let nama: Vec<&str> = daftar(&h.app).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(nama, ["depan.bmp", "belakang.bmp", "ktp.bmp"]);
+        assert_eq!(isian(&h.app, 1)[2], rangka);
+        h.click(Role::Button, "Gabungkan");
+        h.settle();
+        h.click(Role::MenuItem, "1. depan.bmp");
+        h.settle();
+        assert_eq!(isian(&h.app, 0), lengkap);
+
+        // Membuang satu halaman menyisakan halaman lainnya.
+        let belakang = h.app.berkas.iter().position(|b| b.nama == "belakang.bmp");
+        let id = h.app.berkas[belakang.unwrap()].id;
+        h.app.buang(id);
+        let i = h.app.berkas.iter().position(|b| b.nama == "depan.bmp");
+        assert_eq!(isian(&h.app, i.unwrap())[0], "D 1846 QZB");
+        assert_eq!(h.app.letak_di_buku(i.unwrap()), None);
     }
 }

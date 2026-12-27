@@ -101,7 +101,7 @@
 <section class="pakai lebar">
   <h2>Cara pakai</h2>
   <ol>
-    <li><h3>Tarik file ke jendela</h3><p>Bisa beberapa foto sekaligus, atau PDF berisi banyak halaman. Jenis dokumennya dikenali sendiri.</p></li>
+    <li><h3>Tarik file ke jendela</h3><p>Bisa beberapa foto sekaligus, atau PDF berisi banyak halaman. Jenis dokumennya dikenali sendiri. Foto-foto dari satu BPKB bisa digabung menjadi satu hasil.</p></li>
     <li><h3>Cocokkan dengan gambarnya</h3><p>Foto dan hasilnya tampil bersebelahan. Isian yang meragukan ditandai, dan bisa langsung Anda betulkan.</p></li>
     <li><h3>Salin</h3><p>Per isian, semuanya sekaligus, atau dalam bentuk kolom untuk Excel. NIK tidak berubah saat ditempel di Excel.</p></li>
   </ol>
@@ -126,7 +126,7 @@
       <tr><th scope="row">Akta kelahiran</th><td>Tanggal yang ditulis dengan huruf diubah ke angka, lalu dicocokkan dengan NIK</td></tr>
       <tr><th scope="row">SIM</th><td>Format tanggal</td></tr>
       <tr><th scope="row">STNK dan BPKB</th><td>Format nomor polisi dan nomor BPKB, serta panjang nomor rangka</td></tr>
-      <tr><th scope="row">NPWP</th><td>Panjang nomor</td></tr>
+      <tr><th scope="row">NPWP</th><td>Panjang nomor. Di kartu badan terbitan baru, nomor 15 dan 16 digit dicocokkan</td></tr>
       <tr><th scope="row">BPJS Kesehatan</th><td>NIK dicocokkan dengan tanggal lahir</td></tr>
       <tr><th scope="row">Paspor</th><td>Angka pemeriksa di dua baris kode bawah</td></tr>
     </tbody>
@@ -167,7 +167,7 @@
     <div class="peringatan">
       <h3>Kalau muncul peringatan keamanan</h3>
       <p>Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS Gatekeeper bisa memperingatkan Anda. Cocokkan checksum-nya dulu. Di macOS, izinkan lewat System Settings, bagian Privacy &amp; Security.</p>
-      <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dan Ubuntu dengan prosesor Intel atau AMD. Versi macOS dan ARM lolos pembuatan paket, tetapi belum dicoba di perangkat aslinya.</p>
+      <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dan Ubuntu dengan prosesor Intel atau AMD. Versi macOS sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi ARM64 untuk Windows dan Linux belum dicoba di perangkat aslinya.</p>
     </div>
   </div>
 </section>
@@ -185,7 +185,7 @@
     <h2>Batasan</h2>
     <ul>
       <li>OCR bisa salah, dan salah baca pada nama atau alamat tidak selalu ketahuan. Cocokkan selalu dengan gambarnya.</li>
-      <li>Akta, STNK, BPKB, NPWP, dan BPJS baru diuji dengan dokumen fiktif. KK dan paspor baru diuji dengan masing-masing satu dokumen asli.</li>
+      <li>NPWP lama dan halaman pemilik BPKB baru diuji dengan dokumen fiktif. KK, akta, BPJS, dan paspor baru diuji dengan masing-masing satu dokumen asli, STNK dan BPKB dengan dua, dan NPWP terbitan baru dengan tiga.</li>
       <li>Tulisan tangan dan foto HEIC belum didukung.</li>
       <li>Parseindo hanya membaca tulisan. Ia tidak memeriksa keaslian dokumen dan tidak terhubung dengan instansi mana pun.</li>
     </ul>

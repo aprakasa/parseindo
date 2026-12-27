@@ -78,6 +78,7 @@ pub struct Teks {
 
 pub struct Mesin {
     ocr: OAROCR,
+    orientasi: bool,
     spasi: bool,
 }
 
@@ -150,11 +151,33 @@ impl Mesin {
             .with_context(|| format!("gagal memuat model {}", model.nama()))?;
         Ok(Self {
             ocr,
+            orientasi: opsi.orientasi,
             spasi: opsi.spasi,
         })
     }
 
     pub fn baca(&self, gambar: &image::RgbImage) -> Result<Vec<Teks>> {
+        let teks = self.baca_searah(gambar)?;
+        if !self.orientasi || teks.is_empty() || keyakinan(&teks) >= DIKIRA_TERBALIK {
+            return Ok(teks);
+        }
+        // Voting kadang tetap salah pilih, dan tulisan terbalik hampir tidak terbaca.
+        // Dari arah sebaliknya, model arah halaman biasanya menebak dengan benar.
+        let balik = self.baca_searah(&image::imageops::rotate180(gambar))?;
+        if keyakinan(&balik) <= keyakinan(&teks) {
+            return Ok(teks);
+        }
+        let (lebar, tinggi) = (gambar.width() as f32, gambar.height() as f32);
+        Ok(balik
+            .into_iter()
+            .map(|t| Teks {
+                sudut: t.sudut.map(|(x, y)| (lebar - x, tinggi - y)),
+                ..t
+            })
+            .collect())
+    }
+
+    fn baca_searah(&self, gambar: &image::RgbImage) -> Result<Vec<Teks>> {
         let hasil = self.ocr.predict(std::slice::from_ref(gambar))?;
         let Some(halaman) = hasil.into_iter().next() else {
             return Ok(vec![]);
@@ -183,6 +206,18 @@ impl Mesin {
             })
             .collect())
     }
+}
+
+/// Foto yang terbaca terbalik keyakinannya sekitar 0,7; foto buram pun masih di atas 0,85.
+const DIKIRA_TERBALIK: f32 = 0.85;
+
+/// Rata-rata keyakinan OCR, dibobot panjang teks.
+pub(crate) fn keyakinan(teks: &[Teks]) -> f32 {
+    let (jumlah, bobot) = teks.iter().fold((0.0, 0.0), |(j, b), t| {
+        let n = t.isi.chars().count() as f32;
+        (j + t.keyakinan * n, b + n)
+    });
+    jumlah / bobot.max(1.0)
 }
 
 /// Model juga mengenal huruf Tionghoa dan kadang memakai tanda baca versi lebarnya

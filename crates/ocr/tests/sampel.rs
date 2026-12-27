@@ -280,6 +280,93 @@ fn bpkb() {
 }
 
 #[test]
+fn stnk_terbitan_baru() {
+    uji(
+        "stnk-baru",
+        Jenis::Stnk,
+        &[
+            ("Nomor Polisi", "D 1846 QZB"),
+            ("Nama Pemilik", "AGUS HERMAWAN"),
+            ("Alamat", "KP SUKAMAJU RT 002 RW 005 CIMAHI TENGAH"),
+            ("Merk", "TOYOTA"),
+            ("Tipe", "AVANZA 1.3 G M/T"),
+            ("Jenis", ""),
+            ("Model", "MINIBUS"),
+            ("Tahun Pembuatan", "2018"),
+            ("Isi Silinder", "1329 CC"),
+            ("Nomor Rangka", "MHKM5EA3JJK081562"),
+            ("Nomor Mesin", "1NRF408815"),
+            ("Warna", "HITAM METALIK"),
+            ("Bahan Bakar", "BENSIN"),
+            ("Nomor BPKB", "N08152647"),
+            ("Warna TNKB", "PUTIH"),
+            ("Berlaku Sampai", "21-03-2028"),
+        ],
+    );
+}
+
+#[test]
+fn bpkb_halaman_terpisah() {
+    uji(
+        "bpkb-identitas",
+        Jenis::Bpkb,
+        &[
+            ("Nomor Polisi", "B 2719 KXR"),
+            ("Merk", "HONDA"),
+            ("Tipe", "D1B02N26L2 A/T"),
+            ("Jenis", "SEPEDA MOTOR"),
+            ("Model", "SOLO"),
+            ("Tahun Pembuatan", "2019"),
+            ("Isi Silinder", "108,20 CC"),
+            ("Nomor Rangka", ""),
+        ],
+    );
+    uji(
+        "bpkb-rangka",
+        Jenis::Bpkb,
+        &[
+            ("Warna", "PUTIH"),
+            ("Nomor Rangka", "MH1JM8113KK284075"),
+            ("Nomor Mesin", "JM81E1285163"),
+            ("Bahan Bakar", "BENSIN"),
+            ("Nomor BPKB", "P05318846"),
+            ("Nomor Polisi", ""),
+        ],
+    );
+    uji(
+        "bpkb-faktur",
+        Jenis::Bpkb,
+        &[
+            ("Nomor Faktur", "FH/AB/123456/K"),
+            ("Tanggal Faktur", "12-10-2019"),
+            ("Nama Pemilik", ""),
+        ],
+    );
+}
+
+#[test]
+fn akta_isi_dwibahasa() {
+    uji(
+        "akta-dwibahasa",
+        Jenis::Akta,
+        &[
+            ("NIK", "3273015907120004"),
+            ("Nama", "NABILA PUTRI GUNAWAN"),
+            ("Tempat Lahir", "BANDUNG"),
+            ("Tanggal Lahir", "19-07-2012"),
+            ("Jenis Kelamin", "PEREMPUAN"),
+            ("Anak Ke", "2"),
+            ("Nama Ayah", "HENDRA GUNAWAN"),
+            ("Nama Ibu", "DEWI SARI"),
+            ("Nomor Akta", "3273-LT-02082012-0011"),
+            ("Kewarganegaraan", "INDONESIA"),
+            ("Tempat Terbit", "KOTA BANDUNG"),
+            ("Tanggal Terbit", "02-08-2012"),
+        ],
+    );
+}
+
+#[test]
 fn npwp() {
     uji(
         "npwp",
@@ -289,6 +376,76 @@ fn npwp() {
             ("Nama", "SITI RAHAYU WULANDARI"),
             ("NIK", "3273015508900003"),
             ("Alamat", "JL. CIHAMPELAS NO. 160B COBLONG KOTA BANDUNG"),
+        ],
+    );
+}
+
+#[test]
+fn npwp_terbitan_baru() {
+    let alamat = "JL. CIHAMPELAS NO. 160B RT. 003 RW. 5 CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT";
+    uji(
+        "npwp-perorangan",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "09.254.294.3-407.000"),
+            ("Nama", "SITI RAHAYU WULANDARI"),
+            ("NIK", "(tidak ada)"),
+            ("Alamat", alamat),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", "3273015508900003"),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+    uji(
+        "npwp-badan",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "01.234.567.8-407.000"),
+            ("Nama", "PT. SINAR CONTOH ABADI"),
+            ("NIK", "(tidak ada)"),
+            ("Alamat", alamat),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", "0012345678407000"),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+}
+
+#[test]
+fn npwp_terbitan_baru_tanpa_nomor_16_digit() {
+    uji(
+        "npwp-tanpa16",
+        Jenis::Npwp,
+        &[
+            ("Nomor NPWP", "01.234.567.8-407.000"),
+            ("Nama", "PT. SINAR CONTOH ABADI"),
+            ("NIK", "(tidak ada)"),
+            (
+                "Alamat",
+                "JL. CIHAMPELAS NO. 160B RT. 003 RW. 5 CIPAGANTI, COBLONG KOTA BANDUNG JAWA BARAT",
+            ),
+            ("KPP", "KPP PRATAMA BANDUNG CIBEUNYING"),
+            ("NPWP 16 Digit", ""),
+            ("Tanggal Terdaftar", "14-03-2016"),
+        ],
+    );
+}
+
+#[test]
+fn bpjs_cetak_sendiri() {
+    uji(
+        "bpjs-cetak",
+        Jenis::Bpjs,
+        &[
+            ("Nomor Kartu", "0001284519937"),
+            ("Nama", "SITI RAHAYU WULANDARI"),
+            ("NIK", "3273015508900003"),
+            ("Tanggal Lahir", "15-08-1990"),
+            (
+                "Alamat",
+                "JL.CIHAMPELAS NO.160B RT 003/005 CIPAGANTI COBLONG, KOTA BANDUNG",
+            ),
+            ("Faskes Tingkat I", "Klinik Melati Sehat"),
         ],
     );
 }
