@@ -139,6 +139,7 @@ const LEBAR_DUA_KOLOM: f32 = 860.0;
 fn sempit(ui: &Ui<'_>) -> bool {
     ui.window_size().0 < LEBAR_DUA_KOLOM
 }
+
 const ZOOM: std::ops::RangeInclusive<f32> = 0.25..=6.0;
 
 impl Berkas {
@@ -992,6 +993,20 @@ impl Aplikasi {
         ui.separator();
         // Posisi gulir tersendiri untuk tiap berkas.
         let id = self.berkas.get(self.terpilih).map(|b| b.id);
+        if matches!(&self.gambar, Some((i, None)) if Some(*i) == id) {
+            let terbaca = self.berkas[self.terpilih].hasil().is_some();
+            ui.column().fill().p(16).gap(4).center().children(|ui| {
+                ui.text("Gambar tidak bisa dibuka.").muted();
+                // Tadi bisa dibaca, jadi filenya yang berubah.
+                if terbaca {
+                    ui.text("Mungkin filenya sudah dipindah atau dihapus.")
+                        .text_sm()
+                        .muted()
+                        .text_align(Align::Center);
+                }
+            });
+            return;
+        }
         ui.key(("gambar", id), |ui| {
             // Dikurangi jarak tepi 16 px di kedua sisi dan garis pembatas panel.
             let bagian = if sempit(ui) { 1.0 } else { LEBAR_KIRI };
@@ -1513,6 +1528,19 @@ mod tes_tampilan {
         assert!(!h.app.perlu_dicek(0));
         assert_eq!(tanda(&h), 0);
         assert_eq!(h.app.isian(0)[0].nilai, "3273015508900003");
+    }
+
+    #[test]
+    fn gambar_yang_hilang_dijelaskan() {
+        let mut h = aplikasi(0);
+        let pesan = |h: &Harness<Aplikasi>| h.find(Role::Label, "Gambar tidak bisa dibuka.");
+        assert!(pesan(&h).is_none());
+        h.app.gambar = Some((h.app.berkas[0].id, None));
+        h.frame();
+        assert!(pesan(&h).is_some());
+        h.click(Role::Label, "dua.jpg");
+        h.frame();
+        assert!(pesan(&h).is_none());
     }
 
     #[test]
