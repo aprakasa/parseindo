@@ -1,6 +1,6 @@
 // ---- Unduhan sesuai sistem pengunjung ----
 
-const NAMA_OS = { windows: 'Windows', macos: 'macOS', linux: 'Linux' }
+const NAMA_OS = { windows: 'Windows', macos: 'macOS' }
 
 /** Paket yang cocok, atau alasan kenapa tidak ada. */
 export async function kenaliSistem(nav = navigator) {
@@ -9,8 +9,8 @@ export async function kenaliSistem(nav = navigator) {
   const ipad = /Macintosh/.test(ua) && nav.maxTouchPoints > 1
   if (ipad || /Android|iPhone|iPad|Mobile/.test(ua)) return { alasan: 'ponsel' }
 
-  const os = /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'macos' : /Linux/.test(ua) ? 'linux' : null
-  if (!os) return { alasan: 'asing' }
+  const os = /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'macos' : null
+  if (!os) return { alasan: /Linux/.test(ua) ? 'linux' : 'asing' }
 
   // Hanya browser berbasis Chromium yang memberi tahu jenis prosesornya.
   let prosesor = ''
@@ -20,8 +20,7 @@ export async function kenaliSistem(nav = navigator) {
   const arm = prosesor === 'arm' || /aarch64|arm64/i.test(ua)
 
   if (os === 'macos') return prosesor === 'x86' ? { os, alasan: 'mac-intel' } : { os, paket: 'macos-arm64.zip' }
-  const akhiran = os === 'windows' ? 'zip' : 'deb'
-  return { os, paket: `${os}-${arm ? 'arm64' : 'x64'}.${akhiran}` }
+  return { os, paket: `windows-${arm ? 'arm64' : 'x64'}.zip` }
 }
 
 async function siapkanUnduhan() {
@@ -31,7 +30,9 @@ async function siapkanUnduhan() {
   const versi = keterangan.textContent.match(/Versi (\S+?),/)?.[1] ?? ''
 
   if (alasan === 'ponsel') {
-    keterangan.textContent = 'Parseindo berjalan di komputer. Buka halaman ini di Windows, macOS, atau Linux untuk mengunduhnya.'
+    keterangan.textContent = 'Parseindo berjalan di komputer. Buka halaman ini di Windows atau macOS untuk mengunduhnya.'
+  } else if (alasan === 'linux') {
+    keterangan.textContent = 'Parseindo hanya tersedia untuk Windows dan macOS.'
   } else if (alasan === 'mac-intel') {
     keterangan.textContent = 'Mac dengan prosesor Intel tidak didukung. Parseindo butuh Mac Apple Silicon (M1 ke atas).'
   } else if (paket) {

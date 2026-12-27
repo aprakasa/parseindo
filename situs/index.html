@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parseindo: baca KTP, KK, SIM, dan STNK di komputer sendiri</title>
-<meta name="description" content="Aplikasi gratis untuk Windows, macOS, dan Linux yang membaca dokumen Indonesia dari foto atau PDF, lalu menyusun datanya supaya bisa disalin. Berjalan tanpa internet.">
+<meta name="description" content="Aplikasi gratis untuk Windows dan macOS yang membaca dokumen Indonesia dari foto atau PDF, lalu menyusun datanya supaya bisa disalin. Berjalan tanpa internet.">
 <link rel="canonical" href="https://aprakasa.github.io/parseindo/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="id_ID">
@@ -42,7 +42,7 @@
   <section class="hero lebar">
     <h1>Tarik foto dokumennya, salin datanya.</h1>
     <div class="ajakan">
-      <p>Parseindo membaca KTP, KK, SIM, STNK, dan dokumen lain dari foto atau PDF, lalu memisahkan isinya per isian. Semua diproses di komputer Anda, tanpa internet.</p>
+      <p>Untuk pekerjaan administrasi yang sering menyalin data dari KTP, KK, SIM, atau STNK. Parseindo membaca foto atau PDF-nya, lalu memisahkan isinya per isian. Semua diproses di komputer Anda, tanpa internet.</p>
       <div class="unduh-cepat">
         <a class="tombol" id="unduh-utama" href="#unduh">Pilih unduhan</a>
         <details class="pilihan" id="pilihan">
@@ -53,15 +53,10 @@
             <a data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}">ARM <small>.zip, {{ukuran:windows-arm64.zip}}</small></a>
             <p>macOS 14 ke atas</p>
             <a data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}">Apple Silicon <small>.zip, {{ukuran:macos-arm64.zip}}</small></a>
-            <p>Linux</p>
-            <a data-paket="linux-x64.deb" href="{{url:linux-x64.deb}}">Intel atau AMD <small>.deb, {{ukuran:linux-x64.deb}}</small></a>
-            <a data-paket="linux-x64.tar.gz" href="{{url:linux-x64.tar.gz}}">Intel atau AMD <small>.tar.gz, {{ukuran:linux-x64.tar.gz}}</small></a>
-            <a data-paket="linux-arm64.deb" href="{{url:linux-arm64.deb}}">ARM <small>.deb, {{ukuran:linux-arm64.deb}}</small></a>
-            <a data-paket="linux-arm64.tar.gz" href="{{url:linux-arm64.tar.gz}}">ARM <small>.tar.gz, {{ukuran:linux-arm64.tar.gz}}</small></a>
           </div>
         </details>
       </div>
-      <p class="keterangan" id="unduh-keterangan">Versi {{versi}}, gratis, untuk Windows, macOS, dan Linux.</p>
+      <p class="keterangan" id="unduh-keterangan">Versi {{versi}}, gratis, untuk Windows dan macOS.</p>
     </div>
   </section>
 
@@ -153,21 +148,11 @@
       </ul>
       <p>Ekstrak, lalu pindahkan <code>Parseindo.app</code> ke Applications. Mac dengan prosesor Intel tidak didukung.</p>
     </div>
-    <div class="sistem" data-os="linux">
-      <h3>Linux <small>Ubuntu 22.04, Debian 12, atau yang lebih baru</small></h3>
-      <ul>
-        <li><a data-paket="linux-x64.deb" href="{{url:linux-x64.deb}}">Intel atau AMD</a> <span>.deb, {{ukuran:linux-x64.deb}}</span> <a class="cek" href="{{url:linux-x64.deb}}.sha256">checksum</a></li>
-        <li><a data-paket="linux-x64.tar.gz" href="{{url:linux-x64.tar.gz}}">Intel atau AMD</a> <span>.tar.gz, {{ukuran:linux-x64.tar.gz}}</span> <a class="cek" href="{{url:linux-x64.tar.gz}}.sha256">checksum</a></li>
-        <li><a data-paket="linux-arm64.deb" href="{{url:linux-arm64.deb}}">ARM</a> <span>.deb, {{ukuran:linux-arm64.deb}}</span> <a class="cek" href="{{url:linux-arm64.deb}}.sha256">checksum</a></li>
-        <li><a data-paket="linux-arm64.tar.gz" href="{{url:linux-arm64.tar.gz}}">ARM</a> <span>.tar.gz, {{ukuran:linux-arm64.tar.gz}}</span> <a class="cek" href="{{url:linux-arm64.tar.gz}}.sha256">checksum</a></li>
-      </ul>
-      <p>Untuk <code>.deb</code>, jalankan <code>sudo apt install ./namafile.deb</code>. Di distro lain, pakai <code>.tar.gz</code>: ekstrak, lalu jalankan <code>./parseindo</code>.</p>
-    </div>
 
     <div class="peringatan">
       <h3>Kalau muncul peringatan keamanan</h3>
       <p>Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS Gatekeeper bisa memperingatkan Anda. Cocokkan checksum-nya dulu. Di macOS, izinkan lewat System Settings, bagian Privacy &amp; Security.</p>
-      <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dan Ubuntu dengan prosesor Intel atau AMD. Versi macOS sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi ARM64 untuk Windows dan Linux belum dicoba di perangkat aslinya.</p>
+      <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dengan prosesor Intel atau AMD. Versi macOS sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows untuk prosesor ARM belum dicoba di perangkat aslinya.</p>
     </div>
   </div>
 </section>
