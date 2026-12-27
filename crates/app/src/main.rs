@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod buku;
+mod clipboard;
 mod gambar;
 mod ingatan;
 mod mesin;
@@ -11,12 +12,13 @@ mod tentang;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use cpui::{
     Align, App, AppControl, Bitmap, Color, CursorIcon, FileDialog, IconName, Options, Scrollbar,
-    Sizing, Ui, Waker,
+    Shortcut, Sizing, Ui, Waker,
 };
 use parseindo_ocr::dokumen::{Dokumen, Field, Jenis, gabung_bpkb};
 use parseindo_ocr::sumber::{self, Sumber};
@@ -237,6 +239,8 @@ struct Aplikasi {
     ingatan: Ingatan,
     terpilih: usize,
     id_berikut: usize,
+    /// Jumlah gambar yang pernah ditempel, untuk namanya.
+    tempelan: usize,
     tampil_teks: bool,
     /// 1.0 berarti gambar selebar panel.
     zoom: f32,
@@ -261,6 +265,7 @@ impl Aplikasi {
             ingatan: Ingatan::default(),
             terpilih: 0,
             id_berikut: 0,
+            tempelan: 0,
             tampil_teks: false,
             zoom: 1.0,
             gulir_ke: None,
@@ -333,6 +338,45 @@ impl Aplikasi {
             self.terpilih = pertama;
             self.tampil_teks = false;
             self.pulihkan();
+        }
+    }
+
+    /// Menambahkan gambar dari clipboard. Bila gambar yang sama masih ada di daftar, cukup
+    /// dipilih, supaya menahan Ctrl+V tidak memenuhi daftar.
+    fn tempel(&mut self, isi: Vec<u8>) {
+        let kunci = Kunci::tempelan(&isi);
+        let ada = self.berkas.iter();
+        let ada = ada
+            .map(|b| &b.kunci)
+            .position(|k| k.as_ref() == Some(&kunci));
+        self.terpilih = ada.unwrap_or(self.berkas.len());
+        self.tampil_teks = false;
+        if ada.is_none() {
+            let isi: Arc<[u8]> = isi.into();
+            let id = self.id_baru();
+            self.tempelan += 1;
+            self.berkas.push(Berkas {
+                id,
+                asal: id,
+                kunci: Some(kunci),
+                nama: format!("Tempelan {}", self.tempelan),
+                gambar: Some(Gambar::Tempelan(isi.clone())),
+                tugas: Some(Tugas::Baca(Sumber::Tempelan(isi))),
+                status: Status::Antre,
+                buku: None,
+                dipisah: false,
+            });
+            self.pulihkan();
+        }
+        self.gulir_ke = self.berkas.get(self.terpilih).map(|b| b.id);
+    }
+
+    fn tempel_dari_clipboard(&mut self, ui: &mut Ui<'_>) {
+        match clipboard::gambar(ui) {
+            Some(isi) => self.tempel(isi),
+            None => {
+                ui.toast("Tidak ada gambar di clipboard. File bisa ditarik ke jendela ini.");
+            }
         }
     }
 
@@ -913,6 +957,14 @@ impl Aplikasi {
                 }
             });
             tentang::tombol(ui);
+            // Di jendela sempit cukup ikonnya, supaya keterangan di kirinya tidak terjepit.
+            let ikon_saja = sempit(ui);
+            let tombol = ui.button("Tempel gambar").icon(IconName::Clipboard);
+            let tombol = tombol.outline().small().when(ikon_saja, |b| b.icon_only());
+            let petunjuk = format_args!("Tempel gambar dari clipboard ({})", clipboard::PINTASAN);
+            if tombol.tooltip(petunjuk).clicked() {
+                self.tempel_dari_clipboard(ui);
+            }
             let tombol = ui.button("Pilih berkas").icon(IconName::Plus);
             if tombol.primary().small().clicked() {
                 pilih_file(ui);
@@ -1169,6 +1221,7 @@ impl Aplikasi {
         };
         let letak = self.letak_isian(i);
         let mentah = self.tampil_teks || letak.is_empty();
+        let mut ditempel = false;
         let aksi = ui.key(("hasil", id), |ui| {
             self.kepala_hasil(i, jenis, mentah, ui);
             ui.separator();
@@ -1194,7 +1247,7 @@ impl Aplikasi {
             area.gap(8).children(|ui| {
                 for l in &letak {
                     if let Status::Selesai { isian, .. } = &mut self.berkas[l.berkas].status {
-                        baris_isian(ui, &mut isian[l.isian], l.catatan, l.perlu_dicek);
+                        ditempel |= baris_isian(ui, &mut isian[l.isian], l.catatan, l.perlu_dicek);
                     }
                 }
                 let Status::Selesai { anggota, .. } = &mut self.berkas[i].status else {
@@ -1210,7 +1263,7 @@ impl Aplikasi {
                             let beres = f.beres();
                             let catatan = f.catatan.filter(|_| !beres);
                             let perlu_dicek = f.perlu_dicek && !beres;
-                            baris_isian(ui, f, catatan, perlu_dicek);
+                            ditempel |= baris_isian(ui, f, catatan, perlu_dicek);
                         }
                     });
                 }
@@ -1221,6 +1274,13 @@ impl Aplikasi {
             Some(Aksi::Gabungkan(lain)) => self.gabungkan(id, lain),
             Some(Aksi::Pisahkan) => self.pisahkan(id),
             None => {}
+        }
+        // Teks di clipboard sudah masuk ke kotak isiannya.
+        if ditempel
+            && !clipboard::ada_teks(ui)
+            && let Some(isi) = clipboard::gambar(ui)
+        {
+            self.tempel(isi);
         }
     }
 
@@ -1290,6 +1350,10 @@ impl App for Aplikasi {
         let mut baru = ui.dropped_files().to_vec();
         baru.extend_from_slice(ui.file_dialog_result(DIALOG).unwrap_or_default());
         self.tambah(baru);
+        // Tidak berlaku saat kursor ada di kotak isian; itu ditangani `panel_hasil`.
+        if ui.shortcut_pressed(Shortcut::command('v')) {
+            self.tempel_dari_clipboard(ui);
+        }
 
         let sorot = ui.theme().accent.alpha(0.08);
         let hampir_dilepas = ui.files_hovering();
@@ -1341,6 +1405,12 @@ fn kosong(ui: &mut Ui<'_>) {
         ui.text(
             "KTP, KK, akta kelahiran, SIM, STNK, BPKB, NPWP, BPJS, dan paspor diurai per field.",
         )
+        .muted()
+        .text_align(Align::Center);
+        ui.text(format_args!(
+            "Screenshot atau gambar yang disalin bisa ditempel dengan {}.",
+            clipboard::PINTASAN
+        ))
         .muted()
         .text_align(Align::Center);
     });
@@ -1419,15 +1489,20 @@ fn ikon_salin(ui: &mut Ui<'_>, label: &str, petunjuk: Option<&str>, ikon_saja: b
     })
 }
 
-/// Satu baris: label, kotak isian, tombol salin, dan alasan bila perlu dicek.
-fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian, catatan: Option<&'static str>, perlu_dicek: bool) {
+/// Satu baris: label, kotak isian, tombol salin, dan alasan bila perlu dicek. `true` bila
+/// pengguna menempel sesuatu di kotaknya.
+fn baris_isian(
+    ui: &mut Ui<'_>,
+    f: &mut Isian,
+    catatan: Option<&'static str>,
+    perlu_dicek: bool,
+) -> bool {
+    let mut ditempel = false;
     ui.column().w_fill().gap(2).children(|ui| {
         ui.row().w_fill().gap(8).children(|ui| {
             ui.text(f.nama).text_sm().muted().w(140);
-            ui.text_input(&mut f.nilai)
-                .small()
-                .w_fill()
-                .aria_label(f.nama);
+            let kotak = ui.text_input(&mut f.nilai).small().w_fill();
+            ditempel = kotak.aria_label(f.nama).response().pasted();
             if ikon_salin(ui, &format!("Salin {}", f.nama), Some("Salin"), true) {
                 ui.copy_text(&f.nilai);
             }
@@ -1450,6 +1525,7 @@ fn baris_isian(ui: &mut Ui<'_>, f: &mut Isian, catatan: Option<&'static str>, pe
             });
         }
     });
+    ditempel
 }
 
 /// Jenisnya ikut disebut bila dikenali, misalnya "KTP - kurang jelas".
@@ -2057,6 +2133,59 @@ mod tes_antrean {
         let akhir = uji.app.berkas.last().unwrap();
         assert!(matches!(&akhir.status, Status::Gagal(p) if p.contains("folder ini")));
         assert!(akhir.tugas.is_none() && akhir.gambar.is_none());
+    }
+
+    #[test]
+    fn tempelan_yang_sama_tidak_ganda_dan_diingat() {
+        let mut uji = Uji::baru("tempelan");
+        uji.app.tempel(b"satu".to_vec());
+        uji.app.tempel(b"dua".to_vec());
+        uji.app.tempel(b"satu".to_vec());
+        let nama: Vec<_> = uji.app.berkas.iter().map(|b| b.nama.as_str()).collect();
+        assert_eq!(
+            (nama, uji.app.terpilih),
+            (vec!["Tempelan 1", "Tempelan 2"], 0)
+        );
+        assert!(uji.baca("BUDl"));
+        uji.ketik(0, 0, "BUDI");
+        uji.buang(0);
+        uji.app.tempel(b"satu".to_vec());
+        assert_eq!(uji.nilai(), [None, isi("BUDI")]);
+        assert_eq!(uji.app.terpilih, 1);
+    }
+
+    #[test]
+    fn menempel_di_kotak_isian_tidak_salah_tempat() {
+        const PNG: &[u8] = include_bytes!("../../../packaging/parseindo.png");
+        let mut uji = Uji::baru("menempel");
+        uji.app.tempel(b"ktp".to_vec());
+        assert!(uji.baca("SITI"));
+        let app = std::mem::replace(&mut uji.app, Aplikasi::baru(vec![], Tema::Terang));
+        let mut h = Harness::with(Setup::new().size(1100, 760), app);
+        let tempel = |h: &mut Harness<Aplikasi>, teks, gambar| {
+            clipboard::isi(teks, gambar);
+            h.shortcut(Shortcut::command('v'));
+            // Bukan `settle`: berkas yang menunggu dibaca menampilkan putaran tanpa henti.
+            h.frame();
+            h.app.berkas.len()
+        };
+        let kabar = "Tidak ada gambar di clipboard. File bisa ditarik ke jendela ini.";
+        h.click(Role::TextInput, "Nama");
+        // Excel menaruh teks dan gambar sekaligus.
+        assert_eq!(tempel(&mut h, true, Some(PNG)), 1);
+        assert_eq!(tempel(&mut h, false, None), 1);
+        assert!(h.find(Role::Label, kabar).is_none());
+        assert_eq!(tempel(&mut h, false, Some(PNG)), 2);
+        assert_eq!(h.app.terpilih, 1);
+        assert_eq!(isian(&h.app, 0), ["SITI"]);
+
+        // Tanpa kotak isian: berkas baru masih menunggu dibaca.
+        assert_eq!(tempel(&mut h, false, None), 2);
+        assert!(h.find(Role::Label, kabar).is_some());
+        assert_eq!(tempel(&mut h, false, Some(b"lain")), 3);
+        clipboard::isi(false, Some(b"lewat tombol"));
+        h.click(Role::Button, "Tempel gambar");
+        assert_eq!(h.app.berkas.len(), 4);
     }
 
     #[test]

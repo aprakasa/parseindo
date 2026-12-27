@@ -1,6 +1,7 @@
 //! Hasil baca berkas yang sudah dibuang dari daftar, supaya tidak perlu dibaca ulang bila
 //! ditambahkan lagi. Hanya ada di memori, dan hilang saat aplikasi ditutup.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -31,6 +32,18 @@ impl Kunci {
             diubah: info.modified().ok()?,
             path: path.to_owned(),
         })
+    }
+
+    /// Gambar yang ditempel tidak punya file, jadi dikenali dari isinya.
+    pub fn tempelan(isi: &[u8]) -> Self {
+        let mut sidik = DefaultHasher::new();
+        isi.hash(&mut sidik);
+        Self {
+            halaman: 0,
+            ukuran: isi.len() as u64,
+            diubah: SystemTime::UNIX_EPOCH,
+            path: format!("tempelan:{:016x}", sidik.finish()).into(),
+        }
     }
 
     pub fn halaman(&self, halaman: usize) -> Self {

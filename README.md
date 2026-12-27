@@ -29,6 +29,9 @@ Dokumen lain tetap dibaca dan ditampilkan sebagai teks per baris.
 Format masukan: JPG (termasuk `.jfif`), PNG, WEBP, BMP, dan PDF (tiap halaman dibaca terpisah).
 Folder juga bisa ditarik ke jendelanya; isi subfoldernya tidak ikut dibuka.
 
+Gambar di clipboard bisa langsung ditempel dengan **Ctrl+V** (Mac: **Cmd+V**), misalnya screenshot
+atau foto yang disalin dari WhatsApp Web.
+
 ### Banyak dokumen ke Excel
 
 Tombol **Semua ke Excel** di atas daftar menyalin semua dokumen sejenis menjadi satu tabel: nama
@@ -88,6 +91,7 @@ belum pernah dijalankan di perangkat aslinya.
   dibaca ulang bila ditambahkan lagi.
 - Yang disimpan hanya pilihan tampilan terang atau gelap, di file `Parseindo/tema.txt` dalam
   `%LOCALAPPDATA%` (Windows) atau `~/Library/Application Support` (macOS).
+- Clipboard hanya dibaca saat Anda menempel, dan gambarnya tidak ditulis ke disk.
 - Teks yang Anda salin masuk ke clipboard sistem. Bila riwayat clipboard (di Windows:
   Win+V) atau sinkronisasinya aktif, data itu ikut tersimpan di sana.
 

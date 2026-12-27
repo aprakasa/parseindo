@@ -14,7 +14,7 @@ pub struct Hasil {
     pub teks: String,
     /// Terisi bila gambarnya terlalu buruk untuk dipercaya.
     pub peringatan: Option<&'static str>,
-    /// Gambar halaman PDF untuk ditampilkan (JPEG). Foto ditampilkan dari filenya.
+    /// Gambar halaman PDF untuk ditampilkan (JPEG). Foto dan tempelan ditampilkan dari aslinya.
     pub halaman: Option<Arc<[u8]>>,
 }
 
@@ -92,7 +92,7 @@ fn kerjakan(sumber: &Sumber) -> Result<Hasil> {
         mesin.baca(&gambar)?
     };
     let halaman = match sumber {
-        Sumber::Foto(_) => None,
+        Sumber::Foto(_) | Sumber::Tempelan(_) => None,
         Sumber::Halaman(..) => Some(jpeg(&gambar)?.into()),
     };
     Ok(Hasil {

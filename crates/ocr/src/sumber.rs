@@ -70,6 +70,8 @@ pub fn isi_folder(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 #[derive(Clone)]
 pub enum Sumber {
     Foto(PathBuf),
+    /// Isi foto yang ditempel dari clipboard.
+    Tempelan(Arc<[u8]>),
     /// Nomor halaman mulai dari 0.
     Halaman(Arc<BerkasPdf>, usize),
 }
@@ -89,12 +91,10 @@ impl Sumber {
 
     pub fn muat(&self) -> Result<RgbImage> {
         match self {
-            Sumber::Foto(path) => {
-                let (_, isi) = baca_foto(path)?;
-                let foto = load_image_from_memory(&isi).context("gambar tidak bisa dibuka")?;
-                let mut foto = DynamicImage::ImageRgb8(foto);
-                foto.apply_orientation(arah_foto(&isi));
-                Ok(foto.into_rgb8())
+            Sumber::Foto(path) => buka_foto(&baca_foto(path)?.1),
+            Sumber::Tempelan(isi) => {
+                format_foto(isi)?;
+                buka_foto(isi)
             }
             Sumber::Halaman(pdf, i) => {
                 let (pdf, i) = (pdf.clone(), *i);
@@ -116,14 +116,24 @@ pub enum FormatFoto {
 /// yang dinamai .jpg ditolak.
 pub fn baca_foto(path: &Path) -> Result<(FormatFoto, Vec<u8>)> {
     let isi = baca_file(path, FOTO_MAKS).context("gambar tidak bisa dibuka")?;
-    let format = match image::guess_format(&isi) {
+    Ok((format_foto(&isi)?, isi))
+}
+
+fn format_foto(isi: &[u8]) -> Result<FormatFoto> {
+    Ok(match image::guess_format(isi) {
         Ok(ImageFormat::Jpeg) => FormatFoto::Jpeg,
         Ok(ImageFormat::Png) => FormatFoto::Png,
         Ok(ImageFormat::WebP) => FormatFoto::Webp,
         Ok(ImageFormat::Bmp) => FormatFoto::Bmp,
         _ => bail!("Isi file ini bukan foto JPG, PNG, WEBP, atau BMP."),
-    };
-    Ok((format, isi))
+    })
+}
+
+fn buka_foto(isi: &[u8]) -> Result<RgbImage> {
+    let foto = load_image_from_memory(isi).context("gambar tidak bisa dibuka")?;
+    let mut foto = DynamicImage::ImageRgb8(foto);
+    foto.apply_orientation(arah_foto(isi));
+    Ok(foto.into_rgb8())
 }
 
 /// HP sering menyimpan foto dalam posisi rebah, lalu mencatat cara memutarnya di EXIF. Tanpa
@@ -393,6 +403,10 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(foto.unwrap().0, FormatFoto::Png);
         assert_eq!(muat.unwrap().dimensions(), (4, 3));
+
+        let tempelan = |isi: &[u8]| Sumber::Tempelan(isi.into()).muat();
+        assert_eq!(tempelan(png.get_ref()).unwrap().dimensions(), (4, 3));
+        assert!(tempelan(b"<svg/>").is_err());
     }
 
     #[test]

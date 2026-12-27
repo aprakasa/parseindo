@@ -41,7 +41,7 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 | Tempat | Isi |
 |---|---|
 | `crates/ocr` | Pustaka: membuka file (`sumber.rs`), OCR (`lib.rs`), mengurai dokumen (`dokumen.rs`, `dokumen/`), menilai mutu gambar (`mutu.rs`) |
-| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), OCR di latar belakang (`mesin.rs`), tema terang dan gelap (`tema.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), foto-foto dari satu BPKB (`buku.rs`), salinan ke Excel (`salin.rs`), versi dan kredit (`tentang.rs`) |
+| `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), OCR di latar belakang (`mesin.rs`), tema terang dan gelap (`tema.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), foto-foto dari satu BPKB (`buku.rs`), salinan ke Excel (`salin.rs`), gambar yang ditempel (`clipboard.rs`), versi dan kredit (`tentang.rs`) |
 | `scripts` | Mengunduh model, membuat paket, sampel, ikon, dan situs |
 | `situs` | Situs GitHub Pages, tanpa framework dan tanpa sumber dari luar |
 
@@ -59,7 +59,7 @@ file, dan isinya hanya dipakai untuk menolak supaya data dua kendaraan tidak ter
 
 Foto dan PDF dianggap file yang tidak dipercaya.
 
-- Foto dibuka lewat `Sumber::muat`, yang memeriksa isinya, juga untuk ditampilkan. Jangan
+- Foto dan gambar tempelan dibuka lewat `Sumber::muat`, yang memeriksa isinya, juga untuk ditampilkan. Jangan
   menebak jenis file dari namanya.
 - PDF dibuka lewat `Sumber`, yang membatasi ukuran, waktu, dan panik.
 - Semua sel untuk Excel lewat `sel_excel`.

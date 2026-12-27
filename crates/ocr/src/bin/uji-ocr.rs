@@ -115,7 +115,7 @@ fn daftar_sumber(arg: &Argumen) -> Result<Vec<(String, PathBuf, Sumber)>> {
             let nama = match &s {
                 Sumber::Halaman(_, i) if !arg.halaman.contains(&(i + 1)) => continue,
                 Sumber::Halaman(_, i) => format!("{nama} hal. {}", i + 1),
-                Sumber::Foto(_) => nama.to_string(),
+                Sumber::Foto(_) | Sumber::Tempelan(_) => nama.to_string(),
             };
             hasil.push((nama, path.clone(), s));
         }
