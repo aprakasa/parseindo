@@ -22,6 +22,7 @@
 !/docs/*.png
 !/packaging/*.png
 !/situs/pratinjau.jpg
+!/situs/tangkapan-layar*.webp
 !/crates/ocr/tests/data/*.pdf
 
 # Python, untuk scripts/buat-sampel.py dan scripts/buat-ikon.py

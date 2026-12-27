@@ -48,6 +48,9 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 Tampilan dites tanpa membuka jendela lewat `Harness` dari `cpui-test`, di akhir `main.rs`. Tes itu
 tidak membuktikan tampilannya benar di layar, jadi jalankan juga aplikasinya dengan sampel fiktif.
 
+Gaya situs ditulis untuk ponsel dulu; layar lebar ditambahkan lewat `min-width`. Yang bisa disentuh
+tingginya minimal 44 piksel.
+
 Cara menambah jenis dokumen ada di [CONTRIBUTING.md](CONTRIBUTING.md). Sampel fiktif baru ditaruh
 di akhir daftar dalam `buat-sampel.py`, karena benih acaknya mengikuti urutan. Susunannya meniru
 dokumen asli; lulus tes fiktif saja belum membuktikan dokumen aslinya terbaca.
@@ -105,7 +108,8 @@ Windows dan macOS berjalan saat ada tag atau pull request, atau secara manual da
 3. Periksa checksum, coba paketnya, tulis catatan rilisnya, lalu terbitkan. Cara memasang di
    catatannya berasal dari `.github/cara-memasang.md`; samakan dengan situs dan README. Situsnya
    mengikuti rilis terbaru.
-4. Bila tampilan atau fiturnya berubah, perbarui `docs/tangkapan-layar.png` dan isi situs. Push
-   perubahan itu setelah rilisnya terbit, karena situsnya langsung ikut berubah.
+4. Bila tampilan atau fiturnya berubah, perbarui `docs/tangkapan-layar.png`, kedua versi WEBP-nya
+   di `situs` (lebar 1650 dan 828), dan isi situs. Push perubahan itu setelah rilisnya terbit,
+   karena situsnya langsung ikut berubah.
 
 Tag dan rilis hanya dibuat atau diterbitkan kalau pemilik repo memintanya.
