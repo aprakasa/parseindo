@@ -121,6 +121,16 @@ struct Kerja {
 
 /// Bagian lebar jendela untuk daftar berkas dan gambar.
 const LEBAR_KIRI: f32 = 0.45;
+
+/// Ukuran jendela terkecil. Tingginya masih muat di layar 1366x768 dengan skala 125%.
+const UKURAN_MIN: (f32, f32) = (480.0, 520.0);
+
+/// Di bawah lebar ini tombol salin tidak muat di kolom kanan, jadi hasilnya pindah ke bawah gambar.
+const LEBAR_DUA_KOLOM: f32 = 860.0;
+
+fn sempit(ui: &Ui<'_>) -> bool {
+    ui.window_size().0 < LEBAR_DUA_KOLOM
+}
 const ZOOM: std::ops::RangeInclusive<f32> = 0.25..=6.0;
 
 impl Berkas {
@@ -779,13 +789,19 @@ impl Aplikasi {
         const TINGGI: f32 = 32.0;
         const JARAK: f32 = 4.0;
         let tinggi = self.berkas.len() as f32 * (TINGGI + JARAK) - JARAK + 16.0;
+        // Di jendela sempit daftarnya berbagi tinggi dengan gambar dan hasil.
+        let batas = if sempit(ui) {
+            (ui.window_size().1 * 0.16).clamp(80.0, 180.0)
+        } else {
+            180.0
+        };
         let (mut pilih, mut buang) = (None, None);
         let keterangan: Vec<_> = (0..self.berkas.len())
             .map(|i| (self.letak_di_buku(i), self.label_status(i, ui)))
             .collect();
         ui.scroll()
             .w_fill()
-            .h(tinggi.clamp(0.0, 180.0))
+            .h(tinggi.clamp(0.0, batas))
             .p(8)
             .gap(JARAK)
             .scrollbar(Scrollbar::Auto)
@@ -948,7 +964,8 @@ impl Aplikasi {
         let id = self.berkas.get(self.terpilih).map(|b| b.id);
         ui.key(("gambar", id), |ui| {
             // Dikurangi jarak tepi 16 px di kedua sisi dan garis pembatas panel.
-            let lebar = (ui.window_size().0 * LEBAR_KIRI - 33.0) * self.zoom;
+            let bagian = if sempit(ui) { 1.0 } else { LEBAR_KIRI };
+            let lebar = (ui.window_size().0 * bagian - 33.0) * self.zoom;
             let area = ui.scroll().both_axes().fill().p(16).center();
             area.scrollbar(Scrollbar::Auto).children(|ui| {
                 if let Some((i, Some(gambar))) = &self.gambar
@@ -1117,13 +1134,23 @@ impl App for Aplikasi {
                 kosong(ui);
                 return;
             }
-            ui.row().fill().items_stretch().children(|ui| {
-                let kiri = ui.column().w(Sizing::Percent(LEBAR_KIRI)).h_fill();
-                kiri.children(|ui| {
+            let sempit = sempit(ui);
+            let wadah = if sempit { ui.column() } else { ui.row() };
+            wadah.fill().items_stretch().children(|ui| {
+                let berkas = if sempit {
+                    ui.column().w_fill().h(Sizing::Percent(0.55))
+                } else {
+                    ui.column().w(Sizing::Percent(LEBAR_KIRI)).h_fill()
+                };
+                berkas.children(|ui| {
                     self.daftar(ui);
                     self.panel_gambar(ui);
                 });
-                ui.vertical_separator();
+                if sempit {
+                    ui.separator();
+                } else {
+                    ui.vertical_separator();
+                }
                 ui.column().fill().children(|ui| self.panel_hasil(ui));
             });
         });
@@ -1141,14 +1168,15 @@ fn pilih_file(ui: &mut Ui<'_>) {
 
 fn kosong(ui: &mut Ui<'_>) {
     let t = ui.theme();
-    let area = ui.column().fill().m(24).gap(8).center().rounded_md();
+    let area = ui.column().fill().m(24).p(16).gap(8).center().rounded_md();
     let area = area.border(2, t.border_strong).border_dashed();
     let ((), area) = area.hover(|s| s.bg(t.muted)).children_with_response(|ui| {
         ui.text("Tarik foto atau PDF dokumen ke sini").text_size(20);
         ui.text(
             "KTP, KK, akta kelahiran, SIM, STNK, BPKB, NPWP, BPJS, dan paspor diurai per field.",
         )
-        .muted();
+        .muted()
+        .text_align(Align::Center);
     });
     if area.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
@@ -1291,6 +1319,7 @@ fn main() -> Result<(), cpui::Error> {
     let tema = Tema::muat();
     let mut opsi = Options::new(JUDUL)
         .size(1100, 760)
+        .min_size(UKURAN_MIN.0, UKURAN_MIN.1)
         .centered()
         .appearance(tema.tampilan());
     if let Ok(ikon) = Bitmap::from_png(include_bytes!("../../../packaging/parseindo.png")) {
@@ -1358,6 +1387,10 @@ mod tes_tampilan {
     }
 
     fn aplikasi(anggota: usize) -> Harness<Aplikasi> {
+        aplikasi_seukuran(anggota, 1100.0, 760.0)
+    }
+
+    fn aplikasi_seukuran(anggota: usize, lebar: f32, tinggi: f32) -> Harness<Aplikasi> {
         let mut app = Aplikasi::baru(vec![], Tema::Terang);
         for nama in ["satu.jpg", "dua.jpg", "tiga.jpg"] {
             let id = app.id_baru();
@@ -1381,7 +1414,7 @@ mod tes_tampilan {
                 dipisah: false,
             });
         }
-        Harness::with(Setup::new().size(1100, 760), app)
+        Harness::with(Setup::new().size(lebar, tinggi), app)
     }
 
     #[test]
@@ -1440,9 +1473,53 @@ mod tes_tampilan {
         h.settle();
         assert!(h.find(Role::Dialog, judul).is_some());
         assert!(h.find(Role::Label, "PaddleOCR").is_some());
+        let (lebar, tinggi) = UKURAN_MIN;
+        let mut kecil = aplikasi_seukuran(0, lebar, tinggi);
+        kecil.click(Role::Button, "Tentang Parseindo");
+        kecil.settle();
+        for nama in ["Lihat versi terbaru", "Kode sumber", "Tutup"] {
+            let r = kecil.get(Role::Button, nama).rect();
+            assert!(r.x >= 0.0 && r.x + r.w <= lebar, "{nama} keluar");
+            assert!(r.y >= 0.0 && r.y + r.h <= tinggi, "{nama} keluar");
+        }
         h.click(Role::Button, "Tutup");
         h.settle();
         assert!(h.find(Role::Dialog, judul).is_none());
+    }
+
+    #[test]
+    fn tata_letak_mengikuti_lebar_jendela() {
+        let (min_lebar, min_tinggi) = UKURAN_MIN;
+        for lebar in [
+            min_lebar,
+            640.0,
+            LEBAR_DUA_KOLOM - 1.0,
+            LEBAR_DUA_KOLOM,
+            1100.0,
+        ] {
+            let mut h = aplikasi_seukuran(1, lebar, min_tinggi);
+            h.settle();
+            for tombol in h.all(Role::Button) {
+                let r = tombol.rect();
+                let nama = tombol.name().unwrap_or_default();
+                assert!(r.x >= 0.0 && r.x + r.w <= lebar, "{nama} keluar di {lebar}");
+            }
+            let perbesar = h.get(Role::Button, "Perbesar").rect();
+            let excel = h.get(Role::Button, "Salin untuk Excel").rect();
+            let teks = h.get(Role::Button, "Lihat teks").rect();
+            let nik = h.get(Role::TextInput, "NIK").rect();
+            assert!(teks.x + teks.w <= excel.x, "tombol bertumpuk di {lebar}");
+            assert!(nik.w >= 200.0, "kotak isian terlalu sempit di {lebar}");
+            assert!(
+                nik.y + nik.h <= min_tinggi,
+                "isian tidak terlihat di {lebar}"
+            );
+            if lebar < LEBAR_DUA_KOLOM {
+                assert!(excel.y > perbesar.y + perbesar.h, "hasil di bawah: {lebar}");
+            } else {
+                assert!(excel.x > perbesar.x + perbesar.w, "hasil di kanan: {lebar}");
+            }
+        }
     }
 
     #[test]
