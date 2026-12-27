@@ -45,22 +45,29 @@ Bila tetap Anda gabungkan, isian yang berbeda ditandai.
 Unduh paket untuk sistem Anda dari [situsnya](https://aprakasa.github.io/parseindo/#unduh)
 atau dari [halaman rilis](https://github.com/aprakasa/parseindo/releases):
 
-| Sistem | File | Cara menjalankan |
-|---|---|---|
-| Windows 10/11 | `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM | Ekstrak semuanya, lalu buka `Parseindo.exe` |
-| macOS 14 ke atas (Apple Silicon) | `macos-arm64.zip` | Ekstrak, lalu pindahkan `Parseindo.app` ke Applications |
+**Windows 10 atau 11**: `windows-x64.zip`, atau `windows-arm64.zip` untuk prosesor ARM
 
-Di Windows, folder `models` harus tetap di sebelah programnya. Butuh RAM 4 GB ke atas (8 GB
-disarankan). Mac dengan prosesor Intel tidak didukung, karena ONNX Runtime tidak lagi
-menyediakannya. Paket Linux terakhir ada di versi 0.1.4 dan tidak diperbarui lagi.
+1. Klik kanan file `.zip`, pilih **Extract All**, dan taruh hasilnya di folder Anda sendiri.
+2. Buka `Parseindo.exe` dari folder itu. Folder `models` harus tetap di sebelahnya.
+3. Kalau muncul peringatan biru, klik **More info**, lalu **Run anyway**.
+
+**macOS 14 ke atas (Apple Silicon)**: `macos-arm64.zip`
+
+1. Klik dua kali file `.zip` untuk mengekstraknya.
+2. Pindahkan `Parseindo.app` ke Applications, lalu buka dari sana.
+3. Saat pertama dibuka, macOS akan memblokirnya. Klik **Done**, buka **System Settings > Privacy &
+   Security**, gulir ke bawah, lalu klik **Open Anyway** di sebelah nama Parseindo.
+
+Peringatan itu muncul karena programnya belum ditandatangani secara digital. Unduh hanya dari
+situs atau halaman rilisnya, dan cocokkan checksum-nya dengan file `.sha256` bila ragu.
+
+Butuh RAM 4 GB ke atas (8 GB disarankan). Mac dengan prosesor Intel tidak didukung, karena
+ONNX Runtime tidak lagi menyediakannya. Paket Linux terakhir ada di versi 0.1.4 dan tidak
+diperbarui lagi.
 
 Sejauh ini aplikasinya baru dicoba langsung di Windows x64. Di macOS, aplikasinya sudah bisa
 dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows ARM64 belum pernah
 dijalankan.
-
-Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS
-Gatekeeper bisa menampilkan peringatan. Cocokkan dulu checksum-nya dengan file `.sha256`
-di halaman rilis. Di macOS, izinkan lewat System Settings > Privacy & Security.
 
 ## Privasi
 

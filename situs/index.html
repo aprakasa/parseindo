@@ -139,19 +139,27 @@
         <li><a data-paket="windows-x64.zip" href="{{url:windows-x64.zip}}">Intel atau AMD</a> <span>.zip, {{ukuran:windows-x64.zip}}</span> <a class="cek" href="{{url:windows-x64.zip}}.sha256">checksum</a></li>
         <li><a data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}">ARM</a> <span>.zip, {{ukuran:windows-arm64.zip}}</span> <a class="cek" href="{{url:windows-arm64.zip}}.sha256">checksum</a></li>
       </ul>
-      <p>Ekstrak semuanya, lalu buka <code>Parseindo.exe</code>. Folder <code>models</code> harus tetap di sebelahnya.</p>
+      <ol>
+        <li>Unduh file <code>.zip</code> di atas, klik kanan, lalu pilih <b>Extract All</b>. Taruh hasilnya di folder Anda sendiri, misalnya Documents.</li>
+        <li>Buka <code>Parseindo.exe</code> dari folder hasil ekstrak itu. Folder <code>models</code> harus tetap di sebelahnya.</li>
+        <li>Kalau muncul peringatan biru dari Windows, klik <b>More info</b>, lalu <b>Run anyway</b>.</li>
+      </ol>
     </div>
     <div class="sistem" data-os="macos">
-      <h3>macOS <small>14 ke atas</small></h3>
+      <h3>macOS <small>14 ke atas, bukan prosesor Intel</small></h3>
       <ul>
         <li><a data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}">Apple Silicon</a> <span>.zip, {{ukuran:macos-arm64.zip}}</span> <a class="cek" href="{{url:macos-arm64.zip}}.sha256">checksum</a></li>
       </ul>
-      <p>Ekstrak, lalu pindahkan <code>Parseindo.app</code> ke Applications. Mac dengan prosesor Intel tidak didukung.</p>
+      <ol>
+        <li>Unduh file <code>.zip</code> di atas dan klik dua kali untuk mengekstraknya.</li>
+        <li>Pindahkan <code>Parseindo.app</code> ke Applications, lalu buka dari sana.</li>
+        <li>Saat pertama dibuka, macOS akan memblokirnya. Klik <b>Done</b>, buka <b>System Settings</b>, pilih <b>Privacy &amp; Security</b>, gulir ke bawah, lalu klik <b>Open Anyway</b> di sebelah nama Parseindo.</li>
+      </ol>
     </div>
 
     <div class="peringatan">
-      <h3>Kalau muncul peringatan keamanan</h3>
-      <p>Programnya belum ditandatangani secara digital, jadi Windows SmartScreen atau macOS Gatekeeper bisa memperingatkan Anda. Cocokkan checksum-nya dulu. Di macOS, izinkan lewat System Settings, bagian Privacy &amp; Security.</p>
+      <h3>Kenapa ada peringatan keamanan</h3>
+      <p>Parseindo belum ditandatangani secara digital, jadi Windows dan macOS tidak bisa mengenali pembuatnya. Unduh hanya dari halaman ini atau dari GitHub. Untuk memastikan file-nya tidak berubah, cocokkan dengan checksum di sebelah tautannya.</p>
       <p>Sejauh ini aplikasinya baru dicoba langsung di Windows dengan prosesor Intel atau AMD. Versi macOS sudah bisa dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows untuk prosesor ARM belum dicoba di perangkat aslinya.</p>
     </div>
   </div>

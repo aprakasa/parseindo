@@ -212,14 +212,15 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
 /* Unduhan */
 .unduhan { background: var(--kertas); padding-block: clamp(4rem, 8vw, 6rem); }
 .unduhan h2 + p { margin: .75rem 0 2rem; }
-.sistem { display: grid; grid-template-columns: 3fr 5fr 4fr; gap: 1rem 2.5rem; padding-block: 1.5rem; border-top: 1px solid var(--garis); }
-.sistem h3 { font-size: 1.5rem; }
+.sistem { display: grid; grid-template-columns: 3fr 9fr; gap: 1.25rem 2.5rem; padding-block: 1.5rem; border-top: 1px solid var(--garis); }
+.sistem h3 { font-size: 1.5rem; grid-row: span 2; }
 .sistem h3 small { display: block; font-size: .9375rem; font-weight: 400; color: var(--pudar); }
 .sistem ul { list-style: none; display: grid; gap: .5rem; align-content: start; }
-.sistem li { display: grid; grid-template-columns: 9rem 1fr auto; gap: .75rem; align-items: baseline; }
+.sistem ul li { display: grid; grid-template-columns: 9rem 7rem auto 1fr; gap: .75rem; align-items: baseline; }
 .sistem li > a:first-child { font-weight: 650; }
 .sistem li span, .sistem .cek { font-size: .9375rem; color: var(--pudar); }
-.sistem > p { font-size: .9375rem; }
+.sistem ol { display: grid; gap: .5rem; max-width: 68ch; padding-left: 1.4rem; }
+.sistem ol li::marker { color: var(--biru); font-weight: 700; }
 .sistem.milik-anda { background: var(--putih); border-radius: 10px; border-color: transparent; margin-inline: -1.5rem; padding-inline: 1.5rem; }
 .sistem.milik-anda + .sistem { border-color: transparent; }
 .tanda { display: block; margin-top: .35rem; font-size: .9375rem; font-weight: 650; color: var(--biru); }
@@ -241,6 +242,7 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
   .kartu { width: min(30rem, 88%); }
   .benang { display: none; }
   .sistem { grid-template-columns: 1fr; }
+  .sistem h3 { grid-row: auto; }
   .peringatan { grid-template-columns: 1fr; }
   .peringatan p { grid-column: 1; }
 }
@@ -254,7 +256,7 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
   tbody tr { display: grid; padding-block: .75rem; }
   tbody th, tbody td { width: auto; padding: 0; }
   thead { display: none; }
-  .sistem li { grid-template-columns: 1fr auto; gap: 0 .75rem; }
+  .sistem ul li { grid-template-columns: 1fr auto; gap: 0 .75rem; }
   .sistem li > a:first-child { grid-column: 1 / -1; }
   .sistem.milik-anda { margin-inline: -.75rem; padding-inline: .75rem; }
 }
