@@ -25,22 +25,13 @@ export async function kenaliSistem(nav = navigator) {
 
 const IKON_KIRIM = '<svg class="ikon-unduh" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"/></svg>'
 
-/** Paketnya tidak berguna di ponsel, jadi yang ditawarkan adalah mengirim tautan halaman ini. */
-function tawarkanKirim(tautan, keterangan) {
-  const alamat = document.querySelector('link[rel=canonical]').href
+/** Tombol yang mengirim `alamat`. Hasilnya ditulis di `kabar` bila tautannya hanya bisa disalin. */
+function tombolKirim(alamat, kabar) {
   const tombol = document.createElement('button')
   tombol.type = 'button'
-  tombol.id = tautan.id
-  tombol.className = tautan.className
+  tombol.className = 'tombol'
   tombol.innerHTML = `${IKON_KIRIM}<span>Kirim tautan ke komputer</span>`
-  tautan.replaceWith(tombol)
-  document.querySelector('#pilihan summary').textContent = 'Unduhan'
-
-  keterangan.textContent = 'Parseindo berjalan di Windows dan Mac. Kirim tautannya ke WhatsApp atau email Anda sendiri, lalu buka di komputer.'
-  keterangan.setAttribute('role', 'status')
-  document.getElementById('unduh-catatan').textContent = 'File ini untuk komputer, bukan ponsel atau tablet. Butuh RAM 4 GB ke atas, disarankan 8 GB.'
-  for (const u of document.querySelectorAll('.unduh')) u.classList.remove('utama')
-
+  kabar.setAttribute('role', 'status')
   tombol.addEventListener('click', async () => {
     try {
       if (navigator.share) return await navigator.share({ title: 'Parseindo', url: alamat })
@@ -50,13 +41,29 @@ function tawarkanKirim(tautan, keterangan) {
     }
     try {
       await navigator.clipboard.writeText(alamat)
-      keterangan.textContent = 'Tautan tersalin. Tempel di WhatsApp atau email Anda sendiri, lalu buka di komputer.'
+      kabar.textContent = 'Tautan tersalin. Tempel di WhatsApp atau email Anda sendiri, lalu buka di komputer.'
     } catch {
-      keterangan.textContent = `Buka alamat ini di komputer: ${alamat.replace('https://', '')}`
+      kabar.textContent = `Buka alamat ini di komputer: ${alamat.replace('https://', '')}`
     }
   })
+  return tombol
 }
 
+/** Paketnya tidak berguna di ponsel, jadi yang ditawarkan adalah mengirim tautan halaman ini. */
+function tawarkanKirim(tautan, keterangan) {
+  const alamat = document.querySelector('link[rel=canonical]').href
+  keterangan.textContent = 'Parseindo berjalan di Windows dan Mac. Kirim tautannya ke WhatsApp atau email Anda sendiri, lalu buka di komputer.'
+  const atas = tombolKirim(alamat, keterangan)
+  atas.id = tautan.id
+  tautan.replaceWith(atas)
+  // Tautan langsung ke paketnya tetap ada di menu ini.
+  document.querySelector('#pilihan summary').textContent = 'Unduhan'
+
+  const catatan = document.getElementById('unduh-catatan')
+  catatan.textContent = 'Unduh dan pasang dari komputer Anda. Butuh RAM 4 GB ke atas, disarankan 8 GB.'
+  catatan.after(tombolKirim(`${alamat}#unduh`, catatan))
+  for (const daftar of document.querySelectorAll('.sistem ul')) daftar.remove()
+}
 async function siapkanUnduhan() {
   const { os, paket, alasan } = await kenaliSistem()
   const tombol = document.getElementById('unduh-utama')

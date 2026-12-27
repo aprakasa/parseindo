@@ -239,6 +239,7 @@ tbody th { font-size: 1.1875rem; font-weight: 700; }
 /* Unduhan */
 .unduhan { background: var(--kertas); padding-block: clamp(4rem, 8vw, 6rem); }
 .unduhan h2 + p { margin: .75rem 0 2rem; }
+.unduhan .tombol { margin-bottom: 2.5rem; }
 .sistem { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem 2.5rem; padding-block: 1.5rem; border-top: 1px solid var(--garis); }
 .sistem h3 { font-size: 1.5rem; }
 .sistem h3 small { display: block; font-size: .9375rem; font-weight: 400; color: var(--pudar); }
