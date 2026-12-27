@@ -1,7 +1,8 @@
 # Panduan untuk agen
 
 Parseindo adalah aplikasi desktop (Rust, CPUI) yang membaca KTP, KK, dan dokumen Indonesia
-lain dari foto atau PDF, sepenuhnya di komputer pengguna. Repo ini publik.
+lain dari foto atau PDF, sepenuhnya di komputer pengguna. Penggunanya terutama staf
+administrasi, jadi yang dirilis hanya Windows dan macOS. Repo ini publik.
 
 ## Data pribadi
 
@@ -19,6 +20,7 @@ lain dari foto atau PDF, sepenuhnya di komputer pengguna. Repo ini publik.
 python scripts/buat-sampel.py sampel/fiktif     # sampel fiktif, butuh Windows dan Pillow
 cargo run --release -p parseindo
 cargo run --release -p parseindo-ocr --bin uji-ocr -- foto.jpg --data --sensor
+./scripts/buat-paket.ps1                        # paket ke dist/, untuk sistem yang sedang dipakai
 ./scripts/buat-situs.ps1                        # situs ke dist/situs, butuh gh yang sudah login
 ```
 
@@ -42,6 +44,9 @@ keduanya ada sebelum menyimpulkan bahwa OCR-nya lolos. Di Windows, CMake harus a
 | `crates/app` | Jendela aplikasi: antrean dan tampilan (`main.rs`), OCR di latar belakang (`mesin.rs`), tema terang dan gelap (`tema.rs`), gambar (`gambar.rs`), hasil berkas yang sudah dibuang (`ingatan.rs`), foto-foto dari satu BPKB (`buku.rs`), salinan ke Excel (`salin.rs`) |
 | `scripts` | Mengunduh model, membuat paket, sampel, ikon, dan situs |
 | `situs` | Situs GitHub Pages, tanpa framework dan tanpa sumber dari luar |
+
+Tampilan dites tanpa membuka jendela lewat `Harness` dari `cpui-test`, di akhir `main.rs`. Tes itu
+tidak membuktikan tampilannya benar di layar, jadi jalankan juga aplikasinya dengan sampel fiktif.
 
 Cara menambah jenis dokumen ada di [CONTRIBUTING.md](CONTRIBUTING.md). Sampel fiktif baru ditaruh
 di akhir daftar dalam `buat-sampel.py`, karena benih acaknya mengikuti urutan. Susunannya meniru
@@ -76,19 +81,21 @@ Foto dan PDF dianggap file yang tidak dipercaya.
 
 - `oar-ocr`, `ort`, `hayro`, dan `cpui` dikunci ke satu versi. Versi `ort` harus sama dengan
   yang dipakai `oar-ocr`.
-- `cpui` masih 0.x, jadi API-nya bisa berubah di tiap versi. Manifest Windows dipasang di
-  `crates/app/build.rs`, karena cpui tidak menyertakannya.
+- `cpui` masih 0.x, jadi API-nya bisa berubah di tiap versi. Naikkan bersama `cpui-test`, dengan
+  versi yang sama.
+- Manifest Windows dipasang di `crates/app/build.rs`, karena cpui tidak menyertakannya. Menu macOS
+  beserta Cmd+Q datang dari `winit`, yang dipakai cpui, jadi tidak ada kodenya di sini.
 - Mac Intel tidak didukung, karena ONNX Runtime tidak menyediakannya.
 - GitHub Actions dikunci ke hash commit, dan unduhan di `scripts/unduh-model.ps1` ke checksum.
 
 ## Rilis
 
-Push ke `main` tidak menjalankan tes aplikasi. Tes di tiga sistem berjalan saat ada tag atau
-pull request, atau secara manual dari tab Actions.
+Push ke `main` tidak menjalankan tes aplikasi, tetapi menerbitkan situs bila isinya berubah. Tes di
+Windows dan macOS berjalan saat ada tag atau pull request, atau secara manual dari tab Actions.
 
 1. Naikkan `version` di `Cargo.toml`, perbarui `Cargo.lock`, lalu commit.
 2. Buat tag `vX.Y.Z` yang sama dengan versinya, lalu push. `rilis.yml` menjalankan tes, membuat
-   paket untuk lima sistem, dan menyiapkan **draf** rilis.
+   paket untuk Windows x64, Windows ARM64, dan macOS ARM64, dan menyiapkan **draf** rilis.
 3. Periksa checksum, coba paketnya, tulis catatan rilisnya, lalu terbitkan. Situsnya mengikuti
    rilis terbaru.
 
