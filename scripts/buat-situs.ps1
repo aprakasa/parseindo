@@ -30,4 +30,14 @@ Copy-Item (Join-Path $akar 'situs/*') $tujuan
 Copy-Item (Join-Path $akar 'docs/tangkapan-layar.png') $tujuan
 Copy-Item (Join-Path $akar 'packaging/parseindo.png') (Join-Path $tujuan 'ikon.png')
 Set-Content (Join-Path $tujuan 'index.html') $html -NoNewline
+# Situsnya hanya disusun bila isinya atau rilisnya berubah, jadi tanggal hari ini tepat.
+@"
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://aprakasa.github.io/parseindo/</loc>
+    <lastmod>$([datetime]::UtcNow.ToString('yyyy-MM-dd'))</lastmod>
+  </url>
+</urlset>
+"@ | Set-Content (Join-Path $tujuan 'sitemap.xml')
 "Situs untuk versi $versi ada di $tujuan"

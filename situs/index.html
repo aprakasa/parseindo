@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Parseindo: baca KTP, KK, SIM, dan STNK di komputer sendiri</title>
-<meta name="description" content="Aplikasi gratis untuk Windows dan macOS yang membaca dokumen Indonesia dari foto atau PDF, lalu menyusun datanya supaya bisa disalin. Berjalan tanpa internet.">
+<title>Parseindo: OCR KTP, KK, SIM, dan STNK tanpa internet</title>
+<meta name="description" content="Aplikasi OCR gratis untuk Windows dan Mac. Membaca KTP, KK, SIM, STNK, NPWP, dan paspor dari foto atau PDF, lalu datanya tinggal disalin ke Excel.">
 <link rel="canonical" href="https://aprakasa.github.io/parseindo/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="id_ID">
@@ -22,6 +22,31 @@
 <link rel="icon" type="image/png" href="ikon.png">
 <link rel="preload" href="gantari.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="gaya.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Parseindo",
+  "description": "Aplikasi OCR yang membaca dokumen Indonesia seperti KTP, Kartu Keluarga, SIM, dan STNK dari foto atau PDF, lalu menyusun datanya supaya bisa disalin. Berjalan tanpa internet.",
+  "url": "https://aprakasa.github.io/parseindo/",
+  "image": "https://aprakasa.github.io/parseindo/pratinjau.jpg",
+  "screenshot": "https://aprakasa.github.io/parseindo/tangkapan-layar.png",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows 10, Windows 11, macOS 14",
+  "softwareVersion": "{{versi}}",
+  "downloadUrl": "https://aprakasa.github.io/parseindo/#unduh",
+  "releaseNotes": "https://github.com/aprakasa/parseindo/releases/tag/v{{versi}}",
+  "license": "https://github.com/aprakasa/parseindo/blob/main/LICENSE",
+  "sameAs": "https://github.com/aprakasa/parseindo",
+  "inLanguage": "id",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "IDR"
+  }
+}
+</script>
 <script type="module" src="situs.js"></script>
 </head>
 <body>
@@ -42,9 +67,9 @@
   <section class="hero lebar">
     <h1>Tarik foto dokumennya, salin datanya.</h1>
     <div class="ajakan">
-      <p>Untuk pekerjaan administrasi yang sering menyalin data dari KTP, KK, SIM, atau STNK. Parseindo membaca foto atau PDF-nya, lalu memisahkan isinya per isian. Semua diproses di komputer Anda, tanpa internet.</p>
+      <p>Untuk pekerjaan administrasi yang sering menyalin data dari KTP, KK, SIM, atau STNK. Parseindo adalah aplikasi OCR yang membaca foto atau PDF-nya, lalu memisahkan isinya per isian. Semua diproses di komputer Anda, tanpa internet.</p>
       <div class="unduh-cepat">
-        <a class="tombol" id="unduh-utama" href="#unduh">Pilih unduhan</a>
+        <a class="tombol" id="unduh-utama" href="#unduh"><svg class="ikon-unduh" viewBox="0 0 24 24" aria-hidden="true"><path class="panah" d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path class="beres" d="m7 9.5 3.5 3.5L17 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>Pilih unduhan</span></a>
         <details class="pilihan" id="pilihan">
           <summary>Versi lain</summary>
           <div class="menu">
@@ -134,10 +159,16 @@
     <p class="keterangan" id="unduh-catatan">Pilih sesuai sistem Anda. Butuh RAM 4 GB ke atas, disarankan 8 GB.</p>
 
     <div class="sistem" data-os="windows">
-      <h3>Windows <small>10 atau 11</small></h3>
+      <h3><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>Windows <small>10 atau 11</small></h3>
       <ul>
-        <li><a data-paket="windows-x64.zip" href="{{url:windows-x64.zip}}">Intel atau AMD</a> <span>.zip, {{ukuran:windows-x64.zip}}</span> <a class="cek" href="{{url:windows-x64.zip}}.sha256">checksum</a></li>
-        <li><a data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}">ARM</a> <span>.zip, {{ukuran:windows-arm64.zip}}</span> <a class="cek" href="{{url:windows-arm64.zip}}.sha256">checksum</a></li>
+        <li>
+          <a class="unduh utama" data-paket="windows-x64.zip" href="{{url:windows-x64.zip}}"><svg class="ikon-unduh" viewBox="0 0 24 24" aria-hidden="true"><path class="panah" d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path class="beres" d="m7 9.5 3.5 3.5L17 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span><b>Unduh untuk Intel atau AMD</b><small>Untuk kebanyakan PC, {{ukuran:windows-x64.zip}}</small></span></a>
+          <a class="cek" href="{{url:windows-x64.zip}}.sha256">Checksum SHA-256</a>
+        </li>
+        <li>
+          <a class="unduh" data-paket="windows-arm64.zip" href="{{url:windows-arm64.zip}}"><svg class="ikon-unduh" viewBox="0 0 24 24" aria-hidden="true"><path class="panah" d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path class="beres" d="m7 9.5 3.5 3.5L17 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span><b>Unduh untuk ARM</b><small>Untuk PC Snapdragon, {{ukuran:windows-arm64.zip}}</small></span></a>
+          <a class="cek" href="{{url:windows-arm64.zip}}.sha256">Checksum SHA-256</a>
+        </li>
       </ul>
       <ol>
         <li>Unduh file <code>.zip</code> di atas, klik kanan, lalu pilih <b>Extract All</b>. Taruh hasilnya di folder Anda sendiri, misalnya Documents.</li>
@@ -146,9 +177,12 @@
       </ol>
     </div>
     <div class="sistem" data-os="macos">
-      <h3>macOS <small>14 ke atas, bukan prosesor Intel</small></h3>
+      <h3><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>macOS <small>14 ke atas, bukan prosesor Intel</small></h3>
       <ul>
-        <li><a data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}">Apple Silicon</a> <span>.zip, {{ukuran:macos-arm64.zip}}</span> <a class="cek" href="{{url:macos-arm64.zip}}.sha256">checksum</a></li>
+        <li>
+          <a class="unduh utama" data-paket="macos-arm64.zip" href="{{url:macos-arm64.zip}}"><svg class="ikon-unduh" viewBox="0 0 24 24" aria-hidden="true"><path class="panah" d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path class="beres" d="m7 9.5 3.5 3.5L17 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span><b>Unduh untuk Apple Silicon</b><small>Untuk Mac M1 ke atas, {{ukuran:macos-arm64.zip}}</small></span></a>
+          <a class="cek" href="{{url:macos-arm64.zip}}.sha256">Checksum SHA-256</a>
+        </li>
       </ul>
       <ol>
         <li>Unduh file <code>.zip</code> di atas dan klik dua kali untuk mengekstraknya.</li>
@@ -159,7 +193,7 @@
 
     <div class="peringatan">
       <h3>Kenapa ada peringatan keamanan</h3>
-      <p>Parseindo belum ditandatangani secara digital, jadi Windows dan macOS tidak bisa mengenali pembuatnya. Unduh hanya dari halaman ini atau dari GitHub. Untuk memastikan file-nya tidak berubah, cocokkan dengan checksum di sebelah tautannya.</p>
+      <p>Parseindo belum ditandatangani secara digital, jadi Windows dan macOS tidak bisa mengenali pembuatnya. Unduh hanya dari halaman ini atau dari GitHub. Untuk memastikan file-nya tidak berubah, cocokkan dengan checksum di bawah tombolnya.</p>
       <p>Aplikasinya sudah dicoba langsung di Windows dengan prosesor Intel atau AMD, dan di Mac Apple Silicon. Versi Windows untuk prosesor ARM belum dicoba di perangkat aslinya.</p>
     </div>
   </div>

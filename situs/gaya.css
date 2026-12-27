@@ -67,7 +67,9 @@ h1 { font-size: clamp(2.5rem, 1.2rem + 4.6vw, 4.75rem); font-weight: 750; line-h
 
 .unduh-cepat { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .tombol {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
   padding: .8rem 1.4rem;
   border-radius: 8px;
   background: var(--biru);
@@ -76,6 +78,27 @@ h1 { font-size: clamp(2.5rem, 1.2rem + 4.6vw, 4.75rem); font-weight: 750; line-h
   text-decoration: none;
 }
 .tombol:hover { background: var(--biru-tua); }
+
+/* Panah jatuh ke wadahnya: tiga kali saat tombolnya terlihat, lalu setiap kali disentuh kursor. */
+.ikon-unduh { flex: none; width: 1.5rem; height: 1.5rem; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ikon-unduh .beres { stroke-dasharray: 16; stroke-dashoffset: 16; }
+.tombol .panah, .unduh.utama.tampak .panah { animation: jatuh 1.5s .8s 3; }
+.tombol:hover .panah, .unduh:hover .panah, .unduh:focus-visible .panah { animation: jatuh-lagi 1s infinite; }
+.diklik .ikon-unduh .panah { animation: none; opacity: 0; }
+.diklik .ikon-unduh .beres { stroke-dashoffset: 0; transition: stroke-dashoffset .35s ease-out; }
+@keyframes jatuh {
+  0%, 100% { transform: none; opacity: 1; }
+  35% { transform: translateY(5px); opacity: 0; }
+  36% { transform: translateY(-9px); opacity: 0; }
+  70% { transform: none; opacity: 1; }
+}
+@keyframes jatuh-lagi {
+  0%, 100% { transform: none; opacity: 1; }
+  40% { transform: translateY(5px); opacity: 0; }
+  41% { transform: translateY(-9px); opacity: 0; }
+  80% { transform: none; opacity: 1; }
+}
+
 .pilihan { position: relative; }
 .pilihan summary { padding: .8rem .5rem; cursor: pointer; font-weight: 600; color: var(--biru); }
 .menu {
@@ -215,10 +238,31 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
 .sistem { display: grid; grid-template-columns: 3fr 9fr; gap: 1.25rem 2.5rem; padding-block: 1.5rem; border-top: 1px solid var(--garis); }
 .sistem h3 { font-size: 1.5rem; grid-row: span 2; }
 .sistem h3 small { display: block; font-size: .9375rem; font-weight: 400; color: var(--pudar); }
-.sistem ul { list-style: none; display: grid; gap: .5rem; align-content: start; }
-.sistem ul li { display: grid; grid-template-columns: 9rem 7rem auto 1fr; gap: .75rem; align-items: baseline; }
-.sistem li > a:first-child { font-weight: 650; }
-.sistem li span, .sistem .cek { font-size: .9375rem; color: var(--pudar); }
+.logo { display: block; width: 2rem; height: 2rem; margin: 0 0 .5rem -.25rem; fill: var(--biru); }
+.sistem ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1.25rem 1rem; max-width: 46rem; }
+.sistem ul:has(li:only-child) { max-width: 22.5rem; }
+.unduh {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .9rem 1.25rem;
+  border-radius: 10px;
+  background: var(--putih);
+  box-shadow: inset 0 0 0 1.5px var(--biru);
+  color: var(--biru);
+  line-height: 1.35;
+  text-decoration: none;
+  transition: background .15s, transform .15s;
+}
+.unduh:hover { background: #eaf2f9; }
+.unduh.utama { background: var(--biru); color: var(--putih); }
+.unduh.utama:hover { background: var(--biru-tua); }
+.unduh:active, .tombol:active { transform: translateY(1px); }
+.unduh .ikon-unduh { width: 1.875rem; height: 1.875rem; }
+.unduh b { display: block; font-size: 1.125rem; font-weight: 650; }
+.unduh small { font-size: .9375rem; }
+.unduh:not(.utama) small { color: var(--pudar); }
+.sistem .cek { display: inline-block; margin: .35rem 0 0 .25rem; padding-block: .25rem; font-size: .9375rem; color: var(--pudar); }
 .sistem ol { display: grid; gap: .5rem; max-width: 68ch; padding-left: 1.4rem; }
 .sistem ol li::marker { color: var(--biru); font-weight: 700; }
 .sistem.milik-anda { background: var(--putih); border-radius: 10px; border-color: transparent; margin-inline: -1.5rem; padding-inline: 1.5rem; }
@@ -241,7 +285,7 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
   .ruang { min-height: 0; padding-block: 2.5rem 3rem; }
   .kartu { width: min(30rem, 88%); }
   .benang { display: none; }
-  .sistem { grid-template-columns: 1fr; }
+  .sistem { grid-template-columns: minmax(0, 1fr); }
   .sistem h3 { grid-row: auto; }
   .peringatan { grid-template-columns: 1fr; }
   .peringatan p { grid-column: 1; }
@@ -256,11 +300,9 @@ tbody th { width: 13rem; padding-right: 1.5rem; font-size: 1.1875rem; font-weigh
   tbody tr { display: grid; padding-block: .75rem; }
   tbody th, tbody td { width: auto; padding: 0; }
   thead { display: none; }
-  .sistem ul li { grid-template-columns: 1fr auto; gap: 0 .75rem; }
-  .sistem li > a:first-child { grid-column: 1 / -1; }
   .sistem.milik-anda { margin-inline: -.75rem; padding-inline: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

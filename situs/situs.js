@@ -40,9 +40,11 @@ async function siapkanUnduhan() {
     const [jenis, ukuran] = tautan.querySelector('small').textContent.split(', ')
     const prosesor = tautan.firstChild.textContent.trim()
     tombol.href = tautan.href
-    tombol.textContent = `Unduh untuk ${NAMA_OS[os]}`
+    tombol.querySelector('span').textContent = `Unduh untuk ${NAMA_OS[os]}`
     keterangan.textContent = `Versi ${versi} untuk ${prosesor}, file ${jenis}, ${ukuran}. Gratis.`
     tautan.setAttribute('aria-current', 'true')
+    // Cukup satu tombol yang menonjol: yang cocok dengan komputer ini.
+    for (const u of document.querySelectorAll('.unduh')) u.classList.toggle('utama', u.dataset.paket === paket)
   }
 
   const baris = os && document.querySelector(`.sistem[data-os="${os}"]`)
@@ -52,6 +54,21 @@ async function siapkanUnduhan() {
     tanda.className = 'tanda'
     tanda.textContent = 'Sistem Anda'
     baris.querySelector('h3').append(tanda)
+  }
+}
+
+/** Panah tombolnya berubah menjadi centang sebentar, supaya kliknya terasa diterima. */
+function siapkanTombolUnduh() {
+  const pantau = new IntersectionObserver((semua) => {
+    for (const { target, isIntersecting } of semua) target.classList.toggle('tampak', isIntersecting)
+  }, { threshold: 1 })
+  for (const tombol of document.querySelectorAll('.unduh')) pantau.observe(tombol)
+  for (const tombol of document.querySelectorAll('.unduh, #unduh-utama')) {
+    tombol.addEventListener('click', () => {
+      if (tombol.hash === '#unduh') return
+      tombol.classList.add('diklik')
+      setTimeout(() => tombol.classList.remove('diklik'), 2500)
+    })
   }
 }
 
@@ -359,5 +376,6 @@ function siapkanPanggung() {
 }
 
 siapkanMenu()
+siapkanTombolUnduh()
 siapkanUnduhan()
 siapkanPanggung()
