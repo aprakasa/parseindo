@@ -68,9 +68,8 @@ diperbarui lagi.
 Versi yang terpasang dan tautan ke versi terbaru ada di tombol ⓘ di kanan atas (mulai 0.2.0).
 Aplikasinya tidak memeriksa versi baru sendiri.
 
-Sejauh ini aplikasinya baru dicoba langsung di Windows x64. Di macOS, aplikasinya sudah bisa
-dibuka di Mac asli, tetapi belum dicoba menyeluruh. Versi Windows ARM64 belum pernah
-dijalankan.
+Aplikasinya sudah dicoba langsung di Windows x64 dan di Mac Apple Silicon. Versi Windows ARM64
+belum pernah dijalankan di perangkat aslinya.
 
 ## Privasi
 
