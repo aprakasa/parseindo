@@ -237,8 +237,10 @@ function siapkanPanggung() {
         tombol.innerHTML = IKON_SALIN
         tombol.setAttribute('aria-label', `Salin ${nama}`)
         tombol.addEventListener('click', () => salin(tombol, nama, teks))
-        const dd = buat('dd', teks)
-        div.append(buat('dt', nama), dd, tombol)
+        // Tombolnya di dalam dd, karena baris dl hanya boleh berisi dt dan dd.
+        const dd = buat('dd')
+        dd.append(buat('span', teks), tombol)
+        div.append(buat('dt', nama), dd)
         isian.append(div)
 
         const garis = document.createElementNS('http://www.w3.org/2000/svg', 'path')
